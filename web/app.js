@@ -6,6 +6,12 @@
   const HEX_DIGITS = "0123456789abcdef";
   const core = globalThis.LabelTraceCore;
   const state = { files: [], sequence: 0, output: null };
+  let batchUtils = null;
+  const batchUtilsReady = import("./batch_utils.mjs").then((module) => {
+    batchUtils = module;
+    renderFiles();
+    return module;
+  }).catch(() => null);
 
   const byId = (id) => document.getElementById(id);
   const elements = {
@@ -16,6 +22,12 @@
     emptyState: byId("empty-state"),
     fileTotal: byId("file-total"),
     clearFiles: byId("clear-files"),
+    batchProgress: byId("batch-progress"),
+    batchProgressText: byId("batch-progress-text"),
+    exportJson: byId("export-json"),
+    exportCsv: byId("export-csv"),
+    batchTableBody: byId("batch-table-body"),
+    batchSummary: byId("batch-summary"),
     role: byId("role"),
     roleHelp: byId("role-help"),
     writeForm: byId("write-form"),
@@ -111,16 +123,18 @@
     });
     renderFiles();
     for (const entry of additions) {
-      if (entry.status === "error") continue;
-      try {
-        entry.bytes = new Uint8Array(await entry.file.arrayBuffer());
-        entry.hex = bytesToHex(entry.bytes);
-        inspectEntry(entry);
-      } catch (error) {
-        entry.status = "error";
-        entry.error = error instanceof Error ? error.message : String(error);
+      if (entry.status !== "error") {
+        try {
+          entry.bytes = new Uint8Array(await entry.file.arrayBuffer());
+          entry.hex = bytesToHex(entry.bytes);
+          inspectEntry(entry);
+        } catch (error) {
+          entry.status = "error";
+          entry.error = error instanceof Error ? error.message : String(error);
+        }
       }
       renderFiles();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 
@@ -265,11 +279,89 @@
     elements.writeButton.disabled = !core;
   }
 
+  function renderBatchPanel() {
+    const rows = batchUtils
+      ? state.files.map((entry) => batchUtils.summaryRowFromResult(entry))
+      : state.files.map((entry) => ({
+        file_name: entry.file.name,
+        format: entry.report?.format || "unknown",
+        label: "",
+        status: entry.status === "reading" ? "reading" : (entry.error ? "error" : "ok"),
+        error: entry.error,
+      }));
+    const total = rows.length;
+    const completed = rows.filter((row) => row.status !== "reading").length;
+    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+    elements.batchProgress.value = percent;
+    elements.batchProgress.textContent = `${percent}%`;
+    elements.batchProgressText.textContent = total === 0
+      ? "尚未添加待检查文件"
+      : `本地检查进度：${completed} / ${total} 份（${percent}%）`;
+    elements.exportJson.disabled = total === 0;
+    elements.exportCsv.disabled = total === 0;
+
+    const bodyRows = rows.map((row) => {
+      const tr = node("tr");
+      tr.append(node("td", "", row.file_name));
+      tr.append(node("td", "", String(row.format || "unknown").toUpperCase()));
+      tr.append(node("td", "batch-label", row.label || "—"));
+      const statusCell = node("td");
+      const labels = { ok: "正常", error: "异常", reading: "检查中…" };
+      statusCell.append(node("span", `batch-status ${row.status}`, labels[row.status] || row.status));
+      if (row.error && row.status === "error") {
+        statusCell.append(node("small", "batch-error-note", row.error));
+      }
+      tr.append(statusCell);
+      return tr;
+    });
+    elements.batchTableBody.replaceChildren(...bodyRows);
+    const labelled = rows.filter((row) => row.label).length;
+    const errors = rows.filter((row) => row.status === "error").length;
+    elements.batchSummary.textContent = total === 0
+      ? "所有文件仅在浏览器本地读取与解析，汇总通过 Blob 本地下载，不上传任何图片。"
+      : `共 ${total} 份：已完成 ${completed} 份，含 Label ${labelled} 份，异常 ${errors} 份。详细七字段与条款诊断见下方卡片。`;
+  }
+
+  function downloadBlobContent(content, name, mime) {
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const anchor = node("a");
+    anchor.href = url;
+    anchor.download = name;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function handleExportJson() {
+    const utils = batchUtils || (await batchUtilsReady);
+    if (!utils || state.files.length === 0) return;
+    const rows = state.files.map((entry) => utils.summaryRowFromResult(entry));
+    const summary = utils.buildBatchSummary(rows);
+    downloadBlobContent(
+      JSON.stringify(summary, null, 2),
+      "labeltrace-batch-summary.json",
+      "application/json;charset=utf-8",
+    );
+  }
+
+  async function handleExportCsv() {
+    const utils = batchUtils || (await batchUtilsReady);
+    if (!utils || state.files.length === 0) return;
+    const rows = state.files.map((entry) => utils.summaryRowFromResult(entry));
+    downloadBlobContent(
+      `\uFEFF${utils.rowsToCsv(rows)}`,
+      "labeltrace-batch-summary.csv",
+      "text/csv;charset=utf-8",
+    );
+  }
+
   function renderFiles() {
     elements.fileList.replaceChildren(...state.files.map(fileCard));
     elements.fileTotal.textContent = String(state.files.length);
     elements.emptyState.hidden = state.files.length > 0;
     elements.clearFiles.disabled = state.files.length === 0;
+    renderBatchPanel();
     syncWriteOptions();
   }
 
@@ -426,6 +518,8 @@
       for (const entry of state.files) inspectEntry(entry);
       renderFiles();
     });
+    elements.exportJson.addEventListener("click", handleExportJson);
+    elements.exportCsv.addEventListener("click", handleExportCsv);
     elements.writeForm.addEventListener("submit", handleWrite);
     elements.shortestSide.addEventListener("input", updateMinimumHeight);
     elements.visualKind.addEventListener("change", updateVisualKind);

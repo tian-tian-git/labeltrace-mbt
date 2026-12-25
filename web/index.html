@@ -93,6 +93,27 @@
           <button id="clear-files" class="text-button" type="button" disabled>清空当前列表</button>
         </aside>
       </div>
+      <div class="batch-panel" aria-label="批量检查进度与汇总导出">
+        <div class="batch-toolbar">
+          <div class="batch-progress-wrap">
+            <progress id="batch-progress" max="100" value="0">0%</progress>
+            <span id="batch-progress-text">尚未添加待检查文件</span>
+          </div>
+          <div class="batch-export-actions">
+            <button id="export-json" class="button button-dark" type="button" disabled>下载汇总 JSON ↓</button>
+            <button id="export-csv" class="button button-primary" type="button" disabled>下载汇总 CSV ↓</button>
+          </div>
+        </div>
+        <div class="batch-table-scroll">
+          <table class="batch-table">
+            <thead>
+              <tr><th scope="col">文件名</th><th scope="col">格式</th><th scope="col">Label</th><th scope="col">状态</th></tr>
+            </thead>
+            <tbody id="batch-table-body"></tbody>
+          </table>
+        </div>
+        <p id="batch-summary" class="batch-summary">所有文件仅在浏览器本地读取与解析，汇总通过 Blob 本地下载，不上传任何图片。</p>
+      </div>
       <div id="file-list" class="file-list" aria-live="polite"></div>
       <div id="empty-state" class="empty-state"><span aria-hidden="true">⌁</span>等待文件。检查结果会在这里展开。</div>
     </section>

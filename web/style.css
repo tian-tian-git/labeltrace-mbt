@@ -163,6 +163,26 @@ select, input { width: 100%; min-height: 43px; padding: .68rem .75rem; border: 1
 .no-issues { padding: 1rem; border-radius: 8px; background: #edf5e9; color: var(--success); font-size: .8rem; }
 .file-error { margin: 1rem 0 0; padding: 1rem; border-radius: 8px; background: var(--error-bg); color: var(--error); font-size: .8rem; }
 
+.batch-panel { margin-top: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); overflow: hidden; }
+.batch-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); background: #f4f6ef; }
+.batch-progress-wrap { flex: 1 1 260px; display: grid; gap: .45rem; }
+.batch-progress-wrap progress { width: 100%; height: 10px; accent-color: var(--ink); }
+.batch-progress-wrap span { color: var(--muted); font-size: .74rem; }
+.batch-export-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.batch-export-actions .button { min-height: 40px; padding: .55rem .95rem; font-size: .76rem; }
+.batch-table-scroll { overflow-x: auto; }
+.batch-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.batch-table th, .batch-table td { padding: .7rem 1rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.batch-table th { background: #eef1e8; color: #46534b; font-size: .7rem; font-weight: 700; white-space: nowrap; }
+.batch-table td:first-child { max-width: 280px; overflow-wrap: anywhere; font-weight: 600; }
+.batch-table .batch-label { font-family: ui-monospace, monospace; }
+.batch-status { display: inline-block; padding: .18rem .5rem; border-radius: 999px; font-size: .68rem; font-weight: 700; white-space: nowrap; }
+.batch-status.ok { background: #e2f1df; color: #265c34; }
+.batch-status.error { background: var(--error-bg); color: var(--error); }
+.batch-status.reading { background: #eceee8; color: var(--muted); }
+.batch-error-note { display: block; margin-top: .3rem; max-width: 360px; color: var(--error); font-size: .68rem; overflow-wrap: anywhere; }
+.batch-summary { margin: 0; padding: .75rem 1rem; color: var(--muted); font-size: .72rem; line-height: 1.6; }
+
 .write-section, .explicit-section { padding-top: 110px; }
 .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
 .write-panel { padding: clamp(1.25rem, 3vw, 2rem); }
