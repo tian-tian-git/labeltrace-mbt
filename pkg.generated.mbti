@@ -6,6 +6,10 @@ pub fn adler32(Bytes) -> UInt32
 
 pub fn aigc_morse_rhythm() -> Array[MorsePulse]
 
+pub fn bench_report_to_json(BenchReport) -> String
+
+pub fn bench_samples() -> Result[Array[(String, Bytes)], String]
+
 pub fn build_png(Array[(String, Bytes)]) -> Bytes
 
 pub fn build_webp_container(Array[(String, Bytes)]) -> Bytes
@@ -108,6 +112,8 @@ pub fn reports_to_compliance_html(Array[FileReport], hashes? : Array[String], ge
 
 pub fn reports_to_csv(Array[FileReport]) -> String
 
+pub fn run_inspect_bench(Int32, () -> UInt64, role? : Role) -> Result[BenchReport, String]
+
 pub fn safety_capabilities() -> Array[String]
 
 pub fn scan_reports_to_json(Array[FileReport], role? : Role) -> String
@@ -169,6 +175,34 @@ pub(all) struct AigcLabel {
 }
 pub fn AigcLabel::new(String, String, String, String, String, reserved_code1? : String, reserved_code2? : String) -> Self
 
+pub(all) struct BenchReport {
+  sample_count : Int32
+  iterations_per_sample : Int32
+  total_inspections : Int32
+  elapsed_ms : UInt64
+  avg_ms : Double
+  avg_ms_per_inspect : Double
+  throughput_per_second : Double
+  samples : Array[BenchSampleStat]
+}
+
+pub(all) struct BenchSampleStat {
+  name : String
+  file_format : String
+  labelled : Bool
+  size_bytes : Int32
+  occurrences : Int32
+  iterations : Int32
+  elapsed_ms : UInt64
+  avg_ms : Double
+  throughput_per_second : Double
+}
+
+#derive(Eq)
+pub(all) struct CliBench {
+  iterations : Int32
+}
+
 #derive(Eq)
 pub(all) enum CliCommand {
   Inspect(CliInspect)
@@ -177,6 +211,7 @@ pub(all) enum CliCommand {
   Scan(CliScan)
   Report(CliReport)
   Demo(String)
+  Bench(CliBench)
   Help
   Version
 }

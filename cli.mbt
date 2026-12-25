@@ -54,6 +54,13 @@ pub(all) struct CliScan {
 }
 
 ///|
+/// Parsed arguments for the `bench` subcommand.
+#derive(Eq)
+pub(all) struct CliBench {
+  iterations : Int32
+}
+
+///|
 /// A fully parsed, side-effect-free command-line request.
 #derive(Eq)
 pub(all) enum CliCommand {
@@ -63,6 +70,7 @@ pub(all) enum CliCommand {
   Scan(CliScan)
   Report(CliReport)
   Demo(String)
+  Bench(CliBench)
   Help
   Version
 }
@@ -80,6 +88,7 @@ pub fn cli_help() -> String {
   "  labeltrace scan <directory> [--csv <out.csv>] [--role producer|propagator]\n" +
   "  labeltrace report <file...> --html <out.html> [--role producer|propagator]\n" +
   "  labeltrace demo <directory>\n" +
+  "  labeltrace bench [--iterations <N>]\n" +
   "  labeltrace help | version\n\n" +
   "inspect: print human-readable, JSON, or SARIF reports; --html writes a file.\n" +
   "verify: exit 0 when compliant, 1 on validation ERROR, 2 on usage or I/O error.\n" +
@@ -90,7 +99,9 @@ pub fn cli_help() -> String {
   "      Local subtree/file errors appear as ERROR rows; unreadable root or CSV write failure exits 2.\n" +
   "report: write a standalone self-contained Chinese compliance HTML report with SHA-256,\n" +
   "        Label values, compliance issues, and UTC generation time; never overwrites inputs.\n" +
-  "demo: create clean, labelled, duplicate, JPEG-metadata, and explicit-label examples.\n\n" +
+  "demo: create clean, labelled, duplicate, JPEG-metadata, and explicit-label examples.\n" +
+  "bench: benchmark inspect over synthesized clean/labelled PNG and JPEG samples and print JSON\n" +
+  "      with sample count, elapsed ms, average ms, and throughput (default N=200, 1..1000000).\n\n" +
   "Defaults: --label 1; propagator and propagate ID default to the producer values.\n" +
   "Only producer and produce ID are required for label. Files are processed locally.\n"
 }
@@ -477,6 +488,52 @@ fn parse_report(args : Array[String]) -> Result[CliCommand, String] {
 }
 
 ///|
+fn parse_bench_iterations(text : String) -> Result[Int32, String] {
+  if text.is_empty() || text.length() > 7 {
+    return Err(
+      "Invalid --iterations value '" + text + "'; expected 1..1000000.",
+    )
+  }
+  let mut value = 0
+  for unit in text {
+    if unit < '0' || unit > '9' {
+      return Err("Invalid --iterations value '" + text + "'; expected digits.")
+    }
+    value = value * 10 + (unit.to_int() - '0'.to_int())
+  }
+  if value < 1 || value > 1000000 {
+    Err("Invalid --iterations value '" + text + "'; expected 1..1000000.")
+  } else {
+    Ok(value)
+  }
+}
+
+///|
+fn parse_bench(args : Array[String]) -> Result[CliCommand, String] {
+  let mut iterations = 200
+  let mut index = 0
+  while index < args.length() {
+    match args[index] {
+      "--iterations" => {
+        let value = match cli_option_value(args, index, "--iterations") {
+          Err(message) => return Err(message)
+          Ok(value) => value
+        }
+        match parse_bench_iterations(value) {
+          Err(message) => return Err(message)
+          Ok(number) => iterations = number
+        }
+        index += 2
+      }
+      option if option.has_prefix("-") =>
+        return Err("Unknown bench option: " + option)
+      other => return Err("bench takes no positional arguments: " + other)
+    }
+  }
+  Ok(Bench({ iterations, }))
+}
+
+///|
 /// Parses command-line arguments after the executable name.
 ///
 /// Every syntax or option error is returned as `Err`; malformed user input never
@@ -503,6 +560,7 @@ pub fn parse_cli(args : Array[String]) -> Result[CliCommand, String] {
     "label" => parse_label(args[1:].to_owned())
     "scan" => parse_scan(args[1:].to_owned())
     "report" => parse_report(args[1:].to_owned())
+    "bench" => parse_bench(args[1:].to_owned())
     "demo" =>
       if args.length() == 2 && !args[1].is_empty() {
         Ok(Demo(args[1]))

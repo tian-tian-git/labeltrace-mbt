@@ -311,6 +311,7 @@ async fn native_run(command : @lib.CliCommand) -> Int32 {
     @lib.CliCommand::Scan(command) => native_scan(command)
     @lib.CliCommand::Report(command) => native_report(command)
     @lib.CliCommand::Demo(directory) => native_demo(directory)
+    @lib.CliCommand::Bench(command) => cli_bench(command)
     @lib.CliCommand::Help => {
       println(@lib.cli_help())
       0

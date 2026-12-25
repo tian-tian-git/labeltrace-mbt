@@ -8,6 +8,21 @@ fn cli_join_path(directory : String, name : String) -> String {
 }
 
 ///|
+fn cli_bench(command : @lib.CliBench) -> Int32 {
+  match
+    @lib.run_inspect_bench(command.iterations, fn() -> UInt64 { @env.now() }) {
+    Ok(report) => {
+      println(@lib.bench_report_to_json(report))
+      0
+    }
+    Err(message) => {
+      println(message)
+      2
+    }
+  }
+}
+
+///|
 fn cli_scan_join(directory : String, relative : String) -> String {
   if directory.is_empty() || directory.has_suffix("/") {
     directory + relative

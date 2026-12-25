@@ -10,7 +10,7 @@ LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实�
 
 LabelTrace MBT is a dependency-free MoonBit toolkit for inspecting, validating, adding, and minimally updating AIGC implicit metadata labels associated with GB 45438—2025 and the TC260 picture-file practice guide. It reads PNG, JPEG, WebP, GIF, classic TIFF/DNG XMP, and selected UTF-8 text carriers; writes one TC260 XMP label to PNG, JPEG, WebP, and image-bearing GIF; and emits human-readable, JSON, HTML, and SARIF 2.1.0 reports. EXIF `UserComment` and TIFF/DNG are read-only, while HEIF is unsupported.
 
-Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, `scan`, `report`, and `demo`; `scan` recursively inspects image-extension files into a JSON array and optional escaped CSV, and `report` exports a self-contained Chinese compliance HTML report with SHA-256, Label values, compliance issues, and UTC generation time. See the detailed Chinese sections below for examples and exit codes.
+Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, `scan`, `report`, `demo`, and `bench`; `scan` recursively inspects image-extension files into a JSON array and optional escaped CSV, and `report` exports a self-contained Chinese compliance HTML report with SHA-256, Label values, compliance issues, and UTC generation time. See the detailed Chinese sections below for examples and exit codes.
 
 The project intentionally provides **no API for deleting, stripping, erasing, or hiding AIGC labels**. Explicit deduplication only consolidates duplicate AIGC copies. Reports are engineering aids, not legal or regulatory certification.
 
@@ -203,13 +203,30 @@ moon run --target js cmd/main -- scan demo_out --csv demo_out/scan.csv --role pr
 
 扫描跳过符号链接条目以防越出根目录或成环，目录递归预算统一为 64 层。根目录不存在/不可读时向 stderr 打印 I/O 错误并返回退出码 `2`（stdout 不混入非 JSON 文本）；局部子目录不可读、条目元数据获取失败或单个文件读取失败时保留其余结果，并附加 `format=unknown`、`compliant=false` 的 ERROR 报告行。若指定了 `--csv` 但 CSV 写入失败，仍先在 stdout 输出 JSON 汇总，再返回退出码 `2`。`scan` 不改动任何被扫描文件。
 
-### 6. 退出码
+### 6. 解析性能基准测试
+
+```bash
+moon run --target js cmd/main -- bench
+moon run --target js cmd/main -- bench --iterations 500
+```
+
+`bench` 在程序内合成 4 份样本（无标 PNG、带标 PNG、无标 JPEG、带标 JPEG），对每个样本预热后执行 `inspect_bytes` 共 N 次（默认 200 次，取值范围 `1..1000000`），stdout 只输出一个 JSON 对象：`sample_count`、`iterations_per_sample`、`total_inspections`、`elapsed_ms`、`avg_ms` / `avg_ms_per_inspect`、`throughput_per_second`（次/秒）以及逐样本 `samples` 明细。计时采用毫秒时钟，若某次测量窗口内耗时为 0 ms，吞吐率记为 `0.0` 以避免除零。`bench` 不读写磁盘，退出码 `0` 表示完成，`2` 表示参数错误；耗时与吞吐仅为本机工程参考值。
+
+### 7. 退出码
 
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 命令执行成功；对 `verify` 表示没有 ERROR 诊断；对 `scan` 表示目录扫描及请求的 CSV 写入完成（单文件/局部子树诊断体现在报告行中） |
 | `1` | `verify` 发现 ERROR；或 `label` 的字段、格式、写入、重复合并或写后校验失败 |
 | `2` | 命令行用法错误、扫描根目录读取失败、CSV 写入失败或其他文件 I/O 错误 |
+
+## 可运行示例（examples/）
+
+以下示例均为合法的 MoonBit 可执行包，输入样本在内存中合成（README 同时说明如何生成磁盘样本），可直接用 `moon run --target js examples/<名称>` 运行：
+
+- [examples/check_single](examples/check_single/README.md)：单文件 PNG 检查，输出人类可读报告与 JSON 报告。
+- [examples/batch_folder](examples/batch_folder/README.md)：批量检查一组图片样本并导出 JSON 数组与转义 CSV。
+- [examples/label_and_verify](examples/label_and_verify/README.md)：写入一份 TC260 XMP 标识，回读校验唯一性并验证重复写入幂等。
 
 ## 本地 Web Demo
 
@@ -220,12 +237,13 @@ node tools/build_web.mjs
 python -m http.server -d web
 ```
 
-然后访问 <http://localhost:8000/>。处理在浏览器本地完成，不上传图片；写入结果由浏览器下载。直接双击 HTML 在部分浏览器的 `file://` 本地安全策略下可能受限，建议使用上述 HTTP 服务。
+然后访问 <http://localhost:8000/>。处理在浏览器本地完成，不上传图片；写入结果由浏览器下载。支持拖拽或一次选择多张图片批量检查，实时显示进度条与汇总表格（文件名、格式、Label、状态），并可一键通过 Blob 本地下载汇总 JSON 和 CSV（纯函数在 `web/batch_utils.mjs`）。直接双击 HTML 在部分浏览器的 `file://` 本地安全策略下可能受限，建议使用上述 HTTP 服务。
 
 Web 测试：
 
 ```bash
 node tools/test_web.mjs
+node tools/test_batch_utils.mjs
 ```
 
 `web/labeltrace-core.js` 是随仓库保留的预生成可运行资产，不是需要忽略的临时构建产物；修改核心后应重新运行构建脚本并核对变更。

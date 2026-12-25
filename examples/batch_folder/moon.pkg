@@ -1,0 +1,5 @@
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+}
+
+pkgtype(kind: "executable")

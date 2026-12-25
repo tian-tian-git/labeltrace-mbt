@@ -400,6 +400,7 @@ fn js_run(command : @lib.CliCommand) -> Int32 {
     @lib.CliCommand::Scan(command) => js_scan(command)
     @lib.CliCommand::Report(command) => js_report(command)
     @lib.CliCommand::Demo(directory) => js_demo(directory)
+    @lib.CliCommand::Bench(command) => cli_bench(command)
     @lib.CliCommand::Help => {
       println(@lib.cli_help())
       0
