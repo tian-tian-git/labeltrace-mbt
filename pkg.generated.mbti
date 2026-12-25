@@ -1,0 +1,287 @@
+// Generated file, DON'T EDIT IT
+package "tian-tian-git/labeltrace-mbt"
+
+// Values
+pub fn adler32(Bytes) -> UInt32
+
+pub fn aigc_morse_rhythm() -> Array[MorsePulse]
+
+pub fn build_png(Array[(String, Bytes)]) -> Bytes
+
+pub fn build_webp_container(Array[(String, Bytes)]) -> Bytes
+
+pub fn check_audio_label(String, Double) -> Array[Issue]
+
+pub fn check_text_label(String, String, kind? : TextLabelKind) -> Array[Issue]
+
+pub fn check_visual_label(String, String, Double, Double, Double?, VisualKind, placement? : String) -> Array[Issue]
+
+pub fn cli_help() -> String
+
+pub fn cli_version() -> String
+
+pub fn crc32(Bytes) -> UInt32
+
+pub fn demo_files() -> Array[(String, Bytes)]
+
+pub fn detect_file_format(Bytes) -> String
+
+pub fn has_error_severity(Array[Issue]) -> Bool
+
+pub fn inspect_bytes(Bytes, role? : Role, source? : String) -> FileReport
+
+pub fn inspect_gif_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
+
+pub fn inspect_jpeg_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
+
+pub fn inspect_png_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
+
+pub fn inspect_webp_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
+
+pub fn json_object_get(JsonValue, String) -> JsonValue?
+
+pub fn json_stringify(JsonValue) -> String
+
+pub fn label_to_json(AigcLabel, outer? : Bool) -> String
+
+pub fn make_png_chunk(String, Bytes) -> Bytes
+
+pub fn make_xmp_packet(AigcLabel) -> String
+
+pub fn minimal_png() -> Bytes
+
+pub fn morse_rhythm_code(Array[MorsePulse]) -> String
+
+pub fn morse_rhythm_meaning() -> String
+
+pub fn parse_aigc_json(String) -> LabelParseResult
+
+pub fn parse_cli(Array[String]) -> Result[CliCommand, String]
+
+pub fn parse_exif_user_comments(Bytes) -> Result[Array[String], String]
+
+pub fn parse_json(String) -> Result[JsonValue, String]
+
+pub fn parse_png(Bytes) -> Result[Array[PngChunk], String]
+
+pub fn png_signature() -> Bytes
+
+pub fn render_human_report(FileReport) -> String
+
+pub fn report_to_html(FileReport) -> String
+
+pub fn report_to_json(FileReport) -> String
+
+pub fn report_to_json_value(FileReport) -> JsonValue
+
+pub fn report_to_sarif(FileReport) -> String
+
+pub fn safety_capabilities() -> Array[String]
+
+pub let tc260_namespace : String
+
+pub fn update_xmp_label(String, AigcLabel, Bool) -> Result[String, String]
+
+pub fn validate_aigc_label(AigcLabel, Role) -> Array[Issue]
+
+pub fn write_error_message(WriteError) -> String
+
+pub fn write_jpeg_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
+
+pub fn write_png_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
+
+pub fn write_webp_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
+
+pub fn write_xmp_label(Bytes, AigcLabel, Bool) -> Result[Bytes, WriteError]
+
+pub fn xml_escape(String) -> String
+
+pub fn xml_unescape(String) -> String
+
+pub fn xmp_has_label(String) -> Bool
+
+pub fn xmp_label_values(String) -> Array[String]
+
+pub fn zlib_decompress(Bytes) -> Result[Bytes, String]
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) struct AigcLabel {
+  label : String
+  content_producer : String
+  produce_id : String
+  reserved_code1 : String
+  content_propagator : String
+  propagate_id : String
+  reserved_code2 : String
+}
+pub fn AigcLabel::new(String, String, String, String, String, reserved_code1? : String, reserved_code2? : String) -> Self
+
+#derive(Eq)
+pub(all) enum CliCommand {
+  Inspect(CliInspect)
+  Verify(CliVerify)
+  Label(CliLabel)
+  Demo(String)
+  Help
+  Version
+}
+
+#derive(Eq)
+pub(all) struct CliInspect {
+  files : Array[String]
+  output : CliOutput
+  role : Role
+}
+
+#derive(Eq)
+pub(all) struct CliLabel {
+  input : String
+  output : String
+  label : AigcLabel
+  dedupe : Bool
+}
+
+#derive(Eq)
+pub(all) enum CliOutput {
+  Human
+  Json
+  Sarif
+  Html(String)
+}
+
+#derive(Eq)
+pub(all) struct CliVerify {
+  file : String
+  role : Role
+}
+
+#derive(Eq)
+pub(all) struct FileReport {
+  source : String
+  file_format : String
+  file_size : Int32
+  occurrences : Array[LabelOccurrence]
+  issues : Array[Issue]
+  error_count : Int32
+  warning_count : Int32
+}
+pub fn FileReport::has_errors(Self) -> Bool
+
+#derive(Eq)
+pub(all) struct Issue {
+  severity : Severity
+  clause : String
+  message : String
+  location : String
+}
+pub fn Issue::new(Severity, String, String, location? : String) -> Self
+
+#derive(Eq)
+pub(all) enum JsonEncoding {
+  XmpInnerJson
+  GbOuterJson
+}
+
+#derive(Eq)
+pub(all) enum JsonValue {
+  Null
+  Bool(Bool)
+  Number(Double)
+  String(String)
+  Array(Array[JsonValue])
+  Object(Array[(String, JsonValue)])
+}
+
+#derive(Eq)
+pub(all) enum LabelKind {
+  Belongs
+  Likely
+  Suspected
+}
+pub fn LabelKind::from_int(Int32) -> Self?
+pub fn LabelKind::from_string(String) -> Self?
+pub fn LabelKind::to_int(Self) -> Int32
+pub fn LabelKind::to_string(Self) -> String
+
+#derive(Eq)
+pub(all) struct LabelOccurrence {
+  profile : Profile
+  location : String
+  encoding : JsonEncoding
+  label : AigcLabel?
+  issues : Array[Issue]
+  needs_decompression : Bool
+}
+
+#derive(Eq)
+pub(all) struct LabelParseResult {
+  label : AigcLabel?
+  issues : Array[Issue]
+  encoding : JsonEncoding
+}
+
+#derive(Eq)
+pub(all) enum MorsePulse {
+  Short
+  Long
+}
+
+#derive(Eq)
+pub(all) struct PngChunk {
+  chunk_type : String
+  data : Bytes
+  offset : Int32
+  crc_valid : Bool
+}
+
+#derive(Eq)
+pub(all) enum Profile {
+  Tc260Xmp
+  ExifUserComment
+  PngTextKeyword
+  JpegComment
+  WebpXmp
+  GifXmp
+  TextJson
+}
+
+#derive(Eq)
+pub(all) enum Role {
+  Producer
+  Propagator
+}
+
+#derive(Eq)
+pub(all) enum Severity {
+  Error
+  Warning
+  Info
+}
+
+#derive(Eq)
+pub(all) enum TextLabelKind {
+  Text
+  Corner
+}
+
+#derive(Eq)
+pub(all) enum VisualKind {
+  Image
+  Video
+  VirtualScene
+}
+
+#derive(Eq)
+pub(all) enum WriteError {
+  InvalidFormat(String)
+  DuplicateLabel(String)
+  UnsupportedWriteMode(String)
+  InvalidLabel(String)
+}
+
+// Type aliases
+
+// Traits

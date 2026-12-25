@@ -1,0 +1,11 @@
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+}
+
+options(
+  targets: { "adapter.mbt": [ "js" ] },
+)
+
+pkgtype(kind: "executable")
+
+supported_targets = "js"

@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Toolchain versions
+        run: |
+          moon version --all
+          node --version
+
+      - name: Check formatting
+        run: moon fmt --check
+
+      - name: Check generated interfaces
+        run: |
+          moon info
+          git diff --exit-code
+
+      - name: Check JS target
+        run: moon check --target js
+
+      - name: Test JS target
+        run: moon test --target js
+
+      - name: Test wasm-gc target
+        run: moon test --target wasm-gc
+
+      - name: Check safety boundaries
+        run: node tools/check_boundaries.mjs
+
+      - name: Build and test Web demo
+        run: |
+          node tools/build_web.mjs
+          node tools/test_web.mjs
+
+      - name: Test native target on Ubuntu
+        if: runner.os == 'Linux'
+        run: moon test --target native
+
+      - name: Smoke-test native CLI on Ubuntu
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon run --target native cmd/main -- demo demo_out_ci
+          moon run --target native cmd/main -- verify demo_out_ci/labelled.png
+          moon run --target native cmd/main -- inspect demo_out_ci/duplicate.png --json > demo_out_ci/duplicate.report.json
+          set +e
+          moon run --target native cmd/main -- verify demo_out_ci/duplicate.png
+          status=$?
+          set -e
+          if [ "$status" -ne 1 ]; then
+            echo "Expected duplicate-label verify to exit 1, got $status" >&2
+            exit 1
+          fi
+
+  release:
+    name: Release native binary and Web demo
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon build --target native --release cmd/main
+          node tools/build_web.mjs
+          node tools/test_web.mjs
+          mkdir -p dist
+          native_bin="$(find _build/native/release/build/cmd/main -maxdepth 1 -type f \( -name main -o -name main.exe \) | head -n 1)"
+          test -n "$native_bin"
+          cp "$native_bin" dist/labeltrace-linux-x86_64
+          chmod +x dist/labeltrace-linux-x86_64
+          (cd web && zip -j ../dist/labeltrace-web.zip index.html app.js style.css labeltrace-core.js)
+
+      - name: Upload GitHub Release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" \
+            dist/labeltrace-linux-x86_64 \
+            dist/labeltrace-web.zip \
+            --clobber

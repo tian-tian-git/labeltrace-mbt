@@ -1,0 +1,36 @@
+.DS_Store
+_build/
+target/
+target
+.mooncakes/
+.moonagent/
+TASK.md
+
+# Local demo and smoke-test output
+demo_out*/
+dist/
+labeltrace-*.zip
+
+# Temporary reports, logs, and editor leftovers
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.sarif
+*.sarif.json
+labeltrace-report*.html
+demo-report*.html
+report.html
+uncovered.log
+coverage/
+
+# Node tooling (the pre-generated Web runtime asset stays tracked)
+node_modules/
+!web/labeltrace-core.js
+
+# Compiler scratch artifacts
+*.mi.ast
+*.mi.typechecked
+.*.mi.*

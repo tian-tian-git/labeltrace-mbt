@@ -1,0 +1,31 @@
+# 更新日志
+
+本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [0.1.0] - 2026-12-25
+
+### 新增
+
+- 实现纯 MoonBit AIGC 七字段模型、内层/外层 JSON 解析与序列化、XML 实体处理，以及 producer/propagator 角色校验。
+- 实现 PNG、JPEG、WebP、GIF 和选定 UTF-8 文本载体的隐式标识检查、位置报告与唯一性诊断。
+- 支持 PNG `tEXt`、压缩与未压缩 XMP `iTXt`，包含纯 MoonBit CRC32、Adler32 和 zlib/DEFLATE 解压。
+- 支持 JPEG APP1 XMP、大小端 EXIF TIFF `UserComment`、COM 与 APPn 候选读取，以及 WebP 和 GIF 的 XMP 载体读取。
+- 支持 PNG、JPEG、WebP 的 TC260 XMP 添加与最小区间更新；写入后重新读取并要求恰好一份可识别标识。
+- 提供显式 `dedupe` 合并，仅处理重复 AIGC 副本，并保留可安全保留的其他元数据与命名空间。
+- 提供文本、视觉、音频显式标识静态辅助规则及 AIGC Morse 节奏辅助函数。
+- 提供人类可读、JSON、离线 HTML 和 SARIF 2.1.0 报告。
+- 提供 `inspect`、`verify`、`label`、`demo` CLI 子命令，支持 JS/Node.js 与 native 文件 I/O。
+- 提供本地浏览器 Web Demo、可复现 Web 构建/测试脚本，以及预生成的 `web/labeltrace-core.js` 资产。
+- 添加覆盖解析、边界、写入保留、显式去重、报告、CLI 和安全约束的确定性测试。
+
+### 安全
+
+- 明确不提供删除、剥离、清除或隐匿 AIGC 标识的 API。
+- 默认拒绝多份或跨载体冲突写入；只有显式启用 `dedupe` 才合并重复 AIGC 标识。
+- 对无法安全处理的 XML、压缩 XMP、EXIF 冲突和混合内容段返回错误，不静默破坏原数据。
+
+### 文档与工程
+
+- 建立中文详细说明和英文摘要、功能矩阵、读写支持矩阵、法律安全边界与已知边界。
+- 配置 Ubuntu/Windows 双目标 CI、Ubuntu native 测试与 CLI 烟测、Web 检查及 tag Release 资产上传。
+- 使用 Apache-2.0 许可证，模块首选目标设为 `js`。

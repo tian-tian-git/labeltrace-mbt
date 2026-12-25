@@ -1,0 +1,32 @@
+name: stable-check
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    name: release-check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Check JS target
+        run: moon check --target js
+
+      - name: Test JS target in release mode
+        run: moon test --target js --release
+
+      - name: Test wasm-gc target in release mode
+        run: moon test --target wasm-gc --release

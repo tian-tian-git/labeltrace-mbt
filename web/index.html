@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="LabelTrace：在本地浏览器中检查并写入 AIGC 文件元数据隐式标识。">
+  <title>LabelTrace · 本地 AIGC 标识工作台</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="labeltrace-core.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">跳到工作区</a>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="LabelTrace 首页">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>LabelTrace<small>MBT / LOCAL LAB</small></span>
+    </a>
+    <nav aria-label="主导航">
+      <a href="#inspect">文件体检</a>
+      <a href="#write">本地写入</a>
+      <a href="#explicit">显式标识</a>
+    </nav>
+    <span class="local-pill"><span aria-hidden="true"></span>纯本地运行</span>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">GB 45438—2025 · TC260 · MOONBIT CORE</p>
+        <h1 id="hero-title">让每一份生成内容<br><em>都有迹可循。</em></h1>
+        <p class="hero-lead">读取七字段，发现重复标识，校验规则，再在浏览器内规范写入。文件不离开你的设备，判断有据可查。</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#inspect">开始体检 <span aria-hidden="true">↘</span></a>
+          <span class="hero-note">PNG · JPEG · WebP · GIF<br>无需账号，无需上传</span>
+        </div>
+      </div>
+      <div class="hero-diagram" aria-label="本地处理流程：文件进入 MoonBit 核心，输出检查报告">
+        <div class="diagram-top"><span>LOCAL PIPELINE</span><span>01 — 03</span></div>
+        <div class="orbit" aria-hidden="true">
+          <span class="orbit-ring ring-one"></span>
+          <span class="orbit-ring ring-two"></span>
+          <span class="orbit-core">AI</span>
+          <span class="orbit-tag tag-file">FILE</span>
+          <span class="orbit-tag tag-xmp">XMP</span>
+          <span class="orbit-tag tag-json">JSON</span>
+        </div>
+        <ol class="pipeline">
+          <li><span>01</span><strong>容器解析</strong><small>保留原始内容</small></li>
+          <li><span>02</span><strong>规则校验</strong><small>定位每一处问题</small></li>
+          <li><span>03</span><strong>回读验证</strong><small>恰好一份标识</small></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="trust-strip" aria-label="技术特点">
+      <span><b>01</b> 纯 MoonBit 解析与规则核心</span>
+      <span><b>02</b> 浏览器内存处理</span>
+      <span><b>03</b> 写入后自动回读</span>
+      <span><b>04</b> 显式确认才去重</span>
+    </section>
+
+    <div id="core-status" class="core-status" role="status">正在载入本地 MoonBit 核心…</div>
+
+    <section id="workspace" class="workspace">
+      <div class="section-heading" id="inspect">
+        <div><p class="section-index">01 / INSPECT</p><h2>文件隐式标识体检</h2></div>
+        <p>拖入多个文件，一次看清字段、载体与所有条款问题。</p>
+      </div>
+
+      <div class="inspect-layout">
+        <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="选择或拖入 PNG、JPEG、WebP、GIF 文件">
+          <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+          <div class="drop-icon" aria-hidden="true"><span>＋</span></div>
+          <h3>把文件放在这里</h3>
+          <p>或点击选择本地文件，可一次选择多个</p>
+          <span class="drop-formats">PNG / JPEG / WEBP / GIF</span>
+          <small>单个文件不超过 64 MiB · GIF 仅支持检查</small>
+        </div>
+        <aside class="inspect-controls" aria-label="检查设置">
+          <p class="mini-label">CHECK PROFILE</p>
+          <h3>校验身份</h3>
+          <label for="role">标识写入角色</label>
+          <select id="role">
+            <option value="producer">生成服务提供者 / Producer</option>
+            <option value="propagator">传播服务提供者 / Propagator</option>
+          </select>
+          <p id="role-help" class="field-help">首次写入会检查传播者字段与生成者字段的一致性。</p>
+          <div class="summary-block">
+            <span>当前文件</span><strong id="file-total">0</strong><small>份</small>
+          </div>
+          <button id="clear-files" class="text-button" type="button" disabled>清空当前列表</button>
+        </aside>
+      </div>
+      <div id="file-list" class="file-list" aria-live="polite"></div>
+      <div id="empty-state" class="empty-state"><span aria-hidden="true">⌁</span>等待文件。检查结果会在这里展开。</div>
+    </section>
+
+    <section id="write" class="workspace write-section">
+      <div class="section-heading">
+        <div><p class="section-index">02 / WRITE &amp; VERIFY</p><h2>写入标准 XMP 隐式标识</h2></div>
+        <p>最小化更新 TC260 字段；成功写入必须回读为恰好一份。</p>
+      </div>
+      <form id="write-form" class="panel write-panel">
+        <div class="form-grid">
+          <label class="field field-wide">待处理文件
+            <select id="write-file" required><option value="">请先添加文件</option></select>
+          </label>
+          <label class="field">服务提供者编码 / 名称 <span>必填</span>
+            <input id="producer" name="producer" value="DEMO-PRODUCER" required autocomplete="off">
+          </label>
+          <label class="field">内容编号 Produce ID <span>必填</span>
+            <input id="produce-id" name="produce-id" value="CONTENT-001" required autocomplete="off">
+          </label>
+          <label class="field field-wide">生成合成类别 Label
+            <select id="label-kind" name="label-kind">
+              <option value="1">1 — 属于 AI 生成合成</option>
+              <option value="2">2 — 可能为 AI 生成合成</option>
+              <option value="3">3 — 疑似 AI 生成合成</option>
+            </select>
+          </label>
+          <label class="field">传播服务提供者 <span>可选</span>
+            <input id="propagator" name="propagator" placeholder="留空则使用服务提供者" autocomplete="off">
+          </label>
+          <label class="field">传播内容编号 Propagate ID <span>可选</span>
+            <input id="propagate-id" name="propagate-id" placeholder="留空则使用内容编号" autocomplete="off">
+          </label>
+        </div>
+        <label class="dedupe-check">
+          <input id="dedupe" type="checkbox">
+          <span><strong>确认合并重复 AIGC 标识</strong><small>仅当文件含多份标识时勾选；保留其他普通元数据。未勾选时遇到重复会拒绝写入。</small></span>
+        </label>
+        <div class="form-actions">
+          <button id="write-button" class="button button-primary" type="submit" disabled>本地写入并回读 <span aria-hidden="true">→</span></button>
+          <span>PNG / JPEG / WebP 可写入</span>
+        </div>
+      </form>
+      <div id="write-result" class="write-result" aria-live="polite" hidden></div>
+    </section>
+
+    <section id="explicit" class="workspace explicit-section">
+      <div class="section-heading">
+        <div><p class="section-index">03 / EXPLICIT LABEL</p><h2>显式标识小计算器</h2></div>
+        <p>字高、文案、边/角位置和视频时长，共用同一套 MoonBit 规则。</p>
+      </div>
+      <div class="calculator">
+        <form id="explicit-form" class="panel explicit-form">
+          <div class="form-grid">
+            <label class="field">内容类型
+              <select id="visual-kind">
+                <option value="image">图片</option>
+                <option value="video">视频</option>
+                <option value="virtual_scene">虚拟场景</option>
+              </select>
+            </label>
+            <label class="field">标识形式
+              <select id="text-kind">
+                <option value="text">文字提示</option>
+                <option value="corner">角标</option>
+              </select>
+            </label>
+            <label class="field field-wide">提示文案
+              <input id="explicit-text" value="AI 生成" required>
+            </label>
+            <label class="field">边 / 角位置
+              <select id="edge-or-corner"><option value="corner">角 / Corner</option><option value="edge">边 / Edge</option></select>
+            </label>
+            <label class="field">时间位置
+              <select id="placement"><option value="start">起始 / Start</option><option value="end">结束 / End</option><option value="middle">中间 / Middle</option></select>
+            </label>
+            <label class="field">字高（px）
+              <input id="glyph-height" type="number" value="54" min="0" step="0.01" required>
+            </label>
+            <label class="field">画面最短边（px）
+              <input id="shortest-side" type="number" value="1080" min="0" step="0.01" required>
+            </label>
+            <label class="field field-wide" id="duration-field">视频显式标识持续时长（秒）
+              <input id="duration" type="number" value="2" min="0" step="0.01" disabled>
+            </label>
+          </div>
+          <button class="button button-dark" type="submit">运行显式规则检查 <span aria-hidden="true">→</span></button>
+        </form>
+        <aside class="calculation-note">
+          <p class="mini-label">THE 5% RULE</p>
+          <div class="ratio">5<span>%</span></div>
+          <h3>字高不低于最短边的 5%</h3>
+          <p>当前建议最小字高</p>
+          <strong id="minimum-height">54 px</strong>
+          <div class="measure" aria-hidden="true"><span></span><i></i><span></span></div>
+          <small>视频还需在起始画面展示，且持续不少于 2 秒。</small>
+        </aside>
+      </div>
+      <div id="explicit-result" class="explicit-result" aria-live="polite"><span class="result-placeholder">填写参数并运行检查，结果将显示在这里。</span></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>LabelTrace</strong><small>LOCAL / OPEN / TRACEABLE</small></div>
+    <p class="legal-notice">本工具在本地浏览器运行，不上传文件；依据 GB 45438—2025 与 TC260 实践指南提供辅助检查，不构成执法认证结论。切勿删除或隐匿法定 AI 标识。</p>
+    <a href="#top" class="back-top" aria-label="返回顶部">↑</a>
+  </footer>
+</body>
+</html>

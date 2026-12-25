@@ -1,0 +1,22 @@
+#cfg(any(target="js", target="native"))
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/fs",
+}
+
+options(
+  targets: {
+    "main.mbt": [ "js", "native" ],
+    "main_js.mbt": [ "js" ],
+    "main_native.mbt": [ "native" ],
+    "main_wasm.mbt": [ "wasm", "wasm-gc" ],
+  },
+)
+
+pkgtype(kind: "executable")
