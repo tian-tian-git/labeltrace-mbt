@@ -61,8 +61,8 @@ pub fn cli_help() -> String {
   "  labeltrace help | version\n\n" +
   "inspect: print human-readable, JSON, or SARIF reports; --html writes a file.\n" +
   "verify: exit 0 when compliant, 1 on validation ERROR, 2 on usage or I/O error.\n" +
-  "label: write one TC260 XMP label and verify the output. --dedupe explicitly\n" +
-  "       consolidates duplicate AIGC labels and reports that consolidation.\n" +
+  "label: write one TC260 XMP label (PNG, JPEG, WebP, or image-bearing GIF) and verify the output.\n" +
+  "       --dedupe explicitly consolidates duplicate AIGC labels and reports that consolidation.\n" +
   "demo: create clean, labelled, duplicate, JPEG-metadata, and explicit-label examples.\n\n" +
   "Defaults: --label 1; propagator and propagate ID default to the producer values.\n" +
   "Only producer and produce ID are required for label. Files are processed locally.\n"

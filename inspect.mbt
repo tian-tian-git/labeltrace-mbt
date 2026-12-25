@@ -338,7 +338,7 @@ fn inspect_new_error(before : FileReport, after : FileReport) -> Issue? {
 }
 
 ///|
-/// Adds or minimally updates one XMP label in PNG, JPEG, or WebP bytes.
+/// Adds or minimally updates one XMP label in PNG, JPEG, WebP, or image-bearing GIF bytes.
 ///
 /// The seven fields receive basic write-time validation. Duplicate carriers are
 /// never discarded implicitly: conflicting duplicates require `dedupe=true`.
@@ -357,13 +357,6 @@ pub fn write_xmp_label(
   if file_format == "unknown" {
     return Err(InvalidFormat("Unknown input file format."))
   }
-  if file_format == "gif" {
-    return Err(
-      UnsupportedWriteMode(
-        "GIF XMP writing is not supported; inspection is available.",
-      ),
-    )
-  }
   if file_format == "tiff" {
     return Err(
       UnsupportedWriteMode(
@@ -374,7 +367,7 @@ pub fn write_xmp_label(
   if file_format == "text" {
     return Err(
       UnsupportedWriteMode(
-        "Standalone text and EXIF-only labels are not writable; use PNG, JPEG, or WebP XMP.",
+        "Standalone text and EXIF-only labels are not writable; use PNG, JPEG, WebP, or GIF XMP.",
       ),
     )
   }
@@ -390,6 +383,7 @@ pub fn write_xmp_label(
     "png" => write_png_xmp(data, label, dedupe)
     "jpeg" => write_jpeg_xmp(data, label, dedupe)
     "webp" => write_webp_xmp(data, label, dedupe)
+    "gif" => write_gif_xmp(data, label, dedupe)
     _ => return Err(InvalidFormat("Unsupported input file format."))
   }
   match written {

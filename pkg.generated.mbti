@@ -94,6 +94,8 @@ pub fn validate_aigc_label(AigcLabel, Role) -> Array[Issue]
 
 pub fn write_error_message(WriteError) -> String
 
+pub fn write_gif_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
+
 pub fn write_jpeg_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
 
 pub fn write_png_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]

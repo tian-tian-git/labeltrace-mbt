@@ -2,6 +2,14 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.2] - 2026-12-25
+
+### 新增
+
+- GIF XMP Application Extension（`XMP DataXMP`）支持通过 `write_gif_xmp`、统一 `write_xmp_label`、CLI `label` 和 Web Demo 写入与显式 `dedupe`。
+- XMP 按最多 255 字节子块切分并以 `0x00` 子块终止，写前为 legacy magic trailer 的输入规范化重写，非 XMP 块与非 AIGC XML 原样保留，末尾保持完整 `0x3B` trailer。
+- 仅允许含 `0x2C` 图像描述符且 trailer 后无尾随字节的 GIF 写入；无图像块的 header-only GIF 仍返回 `UnsupportedWriteMode`，重复普通写入就地更新不增加 XMP 扩展份数。
+
 ## [0.1.1] - 2026-12-25
 
 ### 新增

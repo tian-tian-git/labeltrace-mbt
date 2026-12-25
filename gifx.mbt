@@ -287,3 +287,221 @@ pub fn inspect_gif_occurrences(
   }
   (occurrences, reader.issues)
 }
+
+///|
+priv struct GifWriteItem {
+  raw : Bytes
+  xml : String?
+}
+
+///|
+fn gif_write_append(output : Array[Byte], bytes : Bytes) -> Unit {
+  for byte in bytes {
+    output.push(byte)
+  }
+}
+
+///|
+fn gif_render_xmp_extension(xml : String) -> Bytes {
+  let payload = @utf8.encode(xml)
+  let output : Array[Byte] = [b'\x21', b'\xff', b'\x0b']
+  gif_write_append(output, b"XMP DataXMP")
+  let mut offset = 0
+  while offset < payload.length() {
+    let remaining = payload.length() - offset
+    let size = if remaining < 255 { remaining } else { 255 }
+    output.push(size.to_byte())
+    for index in 0..<size {
+      output.push(payload[offset + index])
+    }
+    offset += size
+  }
+  output.push(b'\x00')
+  Bytes::from_array(output)
+}
+
+///|
+fn gif_xmp_packet_from_raw(raw : Bytes) -> Result[Bytes, String] {
+  if raw.length() < 14 ||
+    raw[0] != b'\x21' ||
+    raw[1] != b'\xff' ||
+    raw[2] != b'\x0b' ||
+    !gif_is_xmp_identifier(raw, 3) {
+    return Err("Invalid GIF XMP application extension header.")
+  }
+  let reader = GifReader::{ data: raw, pos: 14, failed: false, issues: [], }
+  match gif_read_xmp_packet(reader) {
+    Some(packet) if !reader.failed => Ok(packet)
+    _ =>
+      if reader.issues.length() > 0 {
+        Err(reader.issues[0].message)
+      } else {
+        Err("Malformed GIF XMP sub-block sequence.")
+      }
+  }
+}
+
+///|
+fn gif_write_scan(data : Bytes) -> Result[(Bytes, Array[GifWriteItem]), String] {
+  if !gif_has_prefix(data, "GIF87a") && !gif_has_prefix(data, "GIF89a") {
+    return Err("Expected a GIF87a or GIF89a signature.")
+  }
+  if data.length() < 13 {
+    return Err("Truncated GIF logical screen descriptor.")
+  }
+  let packed = data[10].to_int()
+  let mut header_end = 13
+  if (packed & 0x80) != 0 {
+    header_end += 3 * (1 << ((packed & 0x07) + 1))
+  }
+  if header_end > data.length() {
+    return Err("Truncated GIF global color table.")
+  }
+  let reader = GifReader::{ data, pos: header_end, failed: false, issues: [], }
+  let scratch : Array[LabelOccurrence] = []
+  let items : Array[GifWriteItem] = []
+  let mut has_image = false
+  let mut trailer_offset = -1
+  while reader.pos < data.length() {
+    let block_offset = reader.pos
+    let introducer = data[reader.pos]
+    reader.pos += 1
+    match introducer {
+      b'\x3b' => {
+        trailer_offset = block_offset
+        break
+      }
+      b'\x21' => {
+        gif_read_extension(reader, block_offset, Producer, scratch)
+        if reader.failed || reader.issues.length() > 0 {
+          if reader.issues.length() > 0 {
+            return Err(reader.issues[0].message)
+          }
+          return Err("Malformed GIF extension block.")
+        }
+        let raw = data[block_offset:reader.pos].to_owned()
+        let is_xmp = block_offset + 14 <= data.length() &&
+          data[block_offset + 1] == b'\xff' &&
+          data[block_offset + 2] == b'\x0b' &&
+          gif_is_xmp_identifier(data, block_offset + 3)
+        if is_xmp {
+          let packet = match gif_xmp_packet_from_raw(raw) {
+            Ok(value) => value
+            Err(message) => return Err(message)
+          }
+          match gif_decode_xml(packet) {
+            Ok(xml) => items.push({ raw, xml: Some(xml), })
+            Err(message) => return Err(message)
+          }
+        } else {
+          items.push({ raw, xml: None, })
+        }
+      }
+      b'\x2c' => {
+        has_image = true
+        gif_read_image(reader)
+        if reader.failed {
+          if reader.issues.length() > 0 {
+            return Err(reader.issues[0].message)
+          }
+          return Err("Malformed GIF image block.")
+        }
+        items.push({ raw: data[block_offset:reader.pos].to_owned(), xml: None, })
+      }
+      _ =>
+        return Err(
+          "Unknown or misplaced GIF block introducer 0x" +
+          introducer.to_int().to_string() +
+          ".",
+        )
+    }
+  }
+  if trailer_offset < 0 {
+    return Err("GIF ended without a trailer byte.")
+  }
+  if trailer_offset + 1 != data.length() {
+    return Err("GIF has trailing bytes after the 0x3B trailer.")
+  }
+  if !has_image {
+    return Err(
+      "Cannot safely write XMP to a GIF container without an image descriptor; only image-bearing GIF files are writable.",
+    )
+  }
+  Ok((data[0:header_end].to_owned(), items))
+}
+
+///|
+/// Adds or minimally updates the TC260 label in a GIF XMP application extension.
+///
+/// Non-XMP blocks and non-AIGC XML values are preserved. XMP payloads are split
+/// into sub-blocks of at most 255 bytes and terminated by a zero sub-block byte
+/// before the intact GIF 0x3B trailer. Only GIFs containing an image descriptor
+/// and no bytes after the trailer are writable. Without `dedupe`, conflicting
+/// multiple AIGC values are rejected; with `dedupe`, later duplicate AIGC values
+/// are removed while non-AIGC XML extensions are retained.
+pub fn write_gif_xmp(
+  data : Bytes,
+  label : AigcLabel,
+  dedupe : Bool,
+) -> Result[Bytes, String] {
+  let (header, items) = match gif_write_scan(data) {
+    Ok(value) => value
+    Err(message) => return Err(message)
+  }
+  let xml_values : Array[String] = []
+  let labels_per_block : Array[Int32] = []
+  let mut total = 0
+  let mut target = -1
+  for item in items {
+    if item.xml is Some(xml) {
+      let count = xmp_label_values(xml).length()
+      xml_values.push(xml)
+      labels_per_block.push(count)
+      total += count
+      if target < 0 && count > 0 {
+        target = xml_values.length() - 1
+      }
+    }
+  }
+  if total > 1 && !dedupe {
+    return Err(
+      "Multiple TC260 AIGC values found; enable dedupe to make the label unique.",
+    )
+  }
+  if target < 0 && xml_values.length() > 0 {
+    target = 0
+  }
+  let rendered : Array[Bytes] = []
+  for xmp_index in 0..<xml_values.length() {
+    if xmp_index == target {
+      match update_xmp_label(xml_values[xmp_index], label, dedupe) {
+        Err(message) => return Err(message)
+        Ok(xml) => rendered.push(gif_render_xmp_extension(xml))
+      }
+    } else if dedupe && labels_per_block[xmp_index] > 0 {
+      match webp_without_aigc_values(xml_values[xmp_index]) {
+        Err(message) =>
+          return Err("Duplicate AIGC deduplication failed: " + message)
+        Ok(xml) => rendered.push(gif_render_xmp_extension(xml))
+      }
+    } else {
+      rendered.push(gif_render_xmp_extension(xml_values[xmp_index]))
+    }
+  }
+  let output : Array[Byte] = []
+  gif_write_append(output, header)
+  let mut xmp_index = 0
+  for item in items {
+    if item.xml is Some(_) {
+      gif_write_append(output, rendered[xmp_index])
+      xmp_index += 1
+    } else {
+      gif_write_append(output, item.raw)
+    }
+  }
+  if target < 0 {
+    gif_write_append(output, gif_render_xmp_extension(make_xmp_packet(label)))
+  }
+  output.push(b'\x3b')
+  Ok(Bytes::from_array(output))
+}

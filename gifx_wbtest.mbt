@@ -321,3 +321,226 @@ test "gif validates fields after parsing XMP" {
   assert_eq(occurrences.length(), 1)
   assert_true(has_error_severity(occurrences[0].issues))
 }
+
+///|
+fn gif_test_count_identifier(data : Bytes) -> Int32 {
+  let needle = b"XMP DataXMP"
+  if data.length() < needle.length() {
+    return 0
+  }
+  let mut count = 0
+  for offset in 0..<(data.length() - needle.length() + 1) {
+    let mut matches = true
+    for index in 0..<needle.length() {
+      if data[offset + index] != needle[index] {
+        matches = false
+        break
+      }
+    }
+    if matches {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn gif_test_subblock_max(data : Bytes) -> Int32 {
+  let mut cursor = 0
+  let mut max_size = 0
+  while cursor + 14 <= data.length() {
+    if data[cursor] == b'\x21' &&
+      data[cursor + 1] == b'\xff' &&
+      data[cursor + 2] == b'\x0b' &&
+      gif_is_xmp_identifier(data, cursor + 3) {
+      let mut pos = cursor + 14
+      while pos < data.length() {
+        let size = data[pos].to_int()
+        pos += 1
+        if size == 0 {
+          break
+        }
+        if size > max_size {
+          max_size = size
+        }
+        pos += size
+      }
+      cursor = pos
+    } else {
+      cursor += 1
+    }
+  }
+  max_size
+}
+
+///|
+fn gif_test_with_title(label : AigcLabel, title : String) -> Bytes {
+  let xml = make_xmp_packet(label)
+  let closing = "</rdf:Description>"
+  let pos = xml.find(closing).unwrap()
+  let with_title = xml[:pos].to_owned() +
+    "<dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\">" +
+    title +
+    "</dc:title>" +
+    xml[pos:].to_owned()
+  gif_test_application(b"XMP DataXMP", @utf8.encode(with_title))
+}
+
+///|
+test "gif write adds XMP in 255-byte subblocks and preserves trailer" {
+  let body : Array[Byte] = []
+  gif_test_append(body, gif_test_comment(b"keep-comment"))
+  gif_test_append(body, gif_test_image())
+  let data = gif_test_container("GIF89a", Bytes::from_array(body))
+  guard write_xmp_label(data, gif_test_label(), false) is Ok(written) else {
+    fail("GIF XMP write failed")
+  }
+  assert_eq(written[0], b'G')
+  assert_eq(written[written.length() - 1], b'\x3b')
+  assert_eq(gif_test_count_identifier(written), 1)
+  assert_eq(gif_test_subblock_max(written), 255)
+  assert_true(written.find(b"keep-comment") is Some(_))
+  assert_true(written.find(gif_test_image()) is Some(_))
+  let report = inspect_bytes(written, role=Propagator)
+  assert_eq(report.file_format, "gif")
+  assert_eq(report.occurrences.length(), 1)
+  assert_true(report.occurrences[0].label == Some(gif_test_label()))
+  assert_eq(report.error_count, 0)
+}
+
+///|
+test "gif repeated writes keep exactly one XMP extension and label" {
+  let clean = gif_test_container("GIF89a", gif_test_image())
+  guard write_xmp_label(clean, gif_test_label(), false) is Ok(first) else {
+    fail("initial GIF write failed")
+  }
+  let updated_label = AigcLabel::new(
+    "3", "producer", "produce-9", "producer", "produce-9",
+  )
+  let second = match write_xmp_label(first, updated_label, false) {
+    Ok(value) => value
+    Err(error) =>
+      fail("repeated GIF write failed: " + write_error_message(error))
+  }
+  assert_eq(gif_test_count_identifier(second), 1)
+  assert_eq(second[second.length() - 1], b'\x3b')
+  let report = inspect_bytes(second)
+  assert_eq(report.occurrences.length(), 1)
+  assert_true(report.occurrences[0].label == Some(updated_label))
+  assert_eq(report.error_count, 0)
+  guard write_gif_xmp(second, gif_test_label(), true) is Ok(third) else {
+    fail("direct GIF dedupe rewrite failed")
+  }
+  assert_eq(gif_test_count_identifier(third), 1)
+}
+
+///|
+test "gif dedupe consolidates conflicting XMP blocks and keeps title" {
+  let body : Array[Byte] = []
+  gif_test_append(body, gif_test_image())
+  gif_test_append(body, gif_test_with_title(gif_test_label(), "Keep me"))
+  gif_test_append(body, gif_test_xmp(gif_test_other_label()))
+  let data = gif_test_container("GIF89a", Bytes::from_array(body))
+  assert_true(
+    write_xmp_label(data, gif_test_label(), false) is Err(DuplicateLabel(_)),
+  )
+  let replacement = AigcLabel::new(
+    "2", "producer", "produce-dedupe", "producer", "produce-dedupe",
+  )
+  guard write_xmp_label(data, replacement, true) is Ok(written) else {
+    fail("GIF explicit dedupe failed")
+  }
+  assert_eq(written[written.length() - 1], b'\x3b')
+  assert_true(written.find(@utf8.encode("Keep me")) is Some(_))
+  let report = inspect_bytes(written)
+  assert_eq(report.occurrences.length(), 1)
+  assert_true(report.occurrences[0].label == Some(replacement))
+  assert_eq(report.error_count, 0)
+}
+
+///|
+test "gif writer converts magic trailer input and preserves color tables" {
+  let global_table = b"\x11\x22\x33\x44\x55\x66"
+  let local_table = b"\x0a\x0b\x0c\x0d\x0e\x0f"
+  let body : Array[Byte] = []
+  gif_test_append(
+    body,
+    gif_test_xmp(gif_test_label(), first_size=255, magic=true),
+  )
+  gif_test_append(body, gif_test_image(local_table~))
+  let data = gif_test_container(
+    "GIF89a",
+    Bytes::from_array(body),
+    packed=0x80,
+    color_table=global_table,
+  )
+  let updated = AigcLabel::new("1", "producer", "new-id", "producer", "new-id")
+  guard write_xmp_label(data, updated, false) is Ok(written) else {
+    fail("GIF magic trailer rewrite failed")
+  }
+  assert_eq(written[written.length() - 1], b'\x3b')
+  for index in 0..<6 {
+    assert_eq(written[13 + index], global_table[index])
+  }
+  assert_true(
+    written.find(local_table) is Some(_),
+    msg="missing local color table",
+  )
+  let report = inspect_bytes(written)
+  assert_eq(report.occurrences.length(), 1)
+  assert_true(report.occurrences[0].label == Some(updated))
+  assert_eq(report.error_count, 0)
+}
+
+///|
+test "gif writer handles GIF87a and rejects malformed trailing bytes" {
+  let gif87 = gif_test_container("GIF87a", gif_test_image())
+  guard write_xmp_label(gif87, gif_test_label(), false) is Ok(written87) else {
+    fail("GIF87a write failed")
+  }
+  assert_eq(written87[3], b'8')
+  assert_eq(written87[4], b'7')
+  assert_eq(inspect_bytes(written87).occurrences.length(), 1)
+  assert_true(
+    write_xmp_label(
+      b"GIF89a\x01\x00\x01\x00\x00\x00\x00",
+      gif_test_label(),
+      false,
+    )
+    is Err(InvalidFormat(_)),
+  )
+  assert_true(
+    write_xmp_label(
+      b"GIF89a\x01\x00\x01\x00\x00\x00\x00\x3b\x00",
+      gif_test_label(),
+      false,
+    )
+    is Err(InvalidFormat(_)),
+  )
+  assert_true(
+    parse_cli([
+      "label", "in.gif", "out.gif", "--producer", "P", "--produce-id", "ID",
+    ])
+    is Ok(Label(_)),
+  )
+}
+
+///|
+test "gif writer preserves GCE and NETSCAPE extension bytes verbatim" {
+  let gce = Bytes::from_array([
+    b'\x21', b'\xf9', b'\x04', b'\x01', b'\x00', b'\x00', b'\x00', b'\x00',
+  ])
+  let netscape = gif_test_application(b"NETSCAPE2.0", b"\x01\x00\x00")
+  let body : Array[Byte] = []
+  gif_test_append(body, gce)
+  gif_test_append(body, netscape)
+  gif_test_append(body, gif_test_image())
+  let data = gif_test_container("GIF89a", Bytes::from_array(body))
+  guard write_xmp_label(data, gif_test_label(), false) is Ok(written) else {
+    fail("GIF write with GCE/NETSCAPE failed")
+  }
+  assert_true(written.find(gce) is Some(_))
+  assert_true(written.find(netscape) is Some(_))
+  assert_eq(written[written.length() - 1], b'\x3b')
+  assert_eq(inspect_bytes(written).occurrences.length(), 1)
+}

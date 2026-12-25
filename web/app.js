@@ -101,7 +101,7 @@
       };
       if (!SUPPORTED_EXTENSION.test(file.name)) {
         entry.status = "error";
-        entry.error = "不支持的扩展名；请选择 PNG、JPEG、WebP 或 GIF。";
+        entry.error = "不支持的扩展名；请选择 PNG、JPEG、WebP、GIF 或 TIFF。";
       } else if (file.size > MAX_FILE_SIZE) {
         entry.status = "error";
         entry.error = "文件超过 64 MiB 的本地演示上限。";

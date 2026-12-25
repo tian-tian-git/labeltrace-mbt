@@ -130,6 +130,19 @@ try {
   check(jpegBytes[0] === 0xff && jpegBytes[1] === 0xd8, "written JPEG keeps SOI marker");
   check(jpegBytes.includes(Buffer.from("dc:title")) || jpegBytes.includes(Buffer.from("xmp:CreatorTool")), "written JPEG retains non-AIGC XMP fields");
 
+  const gifFixture = Buffer.concat([
+    Buffer.from("GIF89a"),
+    Buffer.from("01000100000000", "hex"),
+    Buffer.from("2c0000000001000100000200", "hex"),
+    Buffer.from([0x3b]),
+  ]);
+  const gifWritten = JSON.parse(core.write_hex(gifFixture.toString("hex"), "WEB-GIF", "GIF-ID-1", "1", "", "", false));
+  check(gifWritten.ok && gifWritten.report.occurrence_count === 1, "GIF write_hex adds one readable XMP label");
+  const gifRewritten = JSON.parse(core.write_hex(gifWritten.hex, "WEB-GIF", "GIF-ID-2", "1", "", "", false));
+  check(gifRewritten.ok && gifRewritten.report.occurrence_count === 1 && gifRewritten.report.occurrences[0].label.ProduceID === "GIF-ID-2", "GIF repeated write_hex updates in place to one label");
+  const gifOutput = fromHex(gifRewritten.hex);
+  check(gifOutput[gifOutput.length - 1] === 0x3b && gifOutput.indexOf(Buffer.from("XMP DataXMP")) === gifOutput.lastIndexOf(Buffer.from("XMP DataXMP")), "written GIF keeps 0x3B trailer and one physical XMP extension");
+
   const baseExplicit = {
     text: "AI生成",
     kind: "image",
