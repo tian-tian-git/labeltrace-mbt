@@ -36,12 +36,22 @@ pub(all) struct CliLabel {
 }
 
 ///|
+/// Parsed arguments for `scan`.
+#derive(Eq)
+pub(all) struct CliScan {
+  directory : String
+  csv : String?
+  role : Role
+}
+
+///|
 /// A fully parsed, side-effect-free command-line request.
 #derive(Eq)
 pub(all) enum CliCommand {
   Inspect(CliInspect)
   Verify(CliVerify)
   Label(CliLabel)
+  Scan(CliScan)
   Demo(String)
   Help
   Version
@@ -57,12 +67,16 @@ pub fn cli_help() -> String {
   "  labeltrace inspect <file...> [--json | --sarif | --html <out.html>] [--role producer|propagator]\n" +
   "  labeltrace verify <file> [--role producer|propagator]\n" +
   "  labeltrace label <input> <output> --producer <CODE> --produce-id <ID> [--label 1|2|3] [--propagator <CODE>] [--propagate-id <ID>] [--dedupe]\n" +
+  "  labeltrace scan <directory> [--csv <out.csv>] [--role producer|propagator]\n" +
   "  labeltrace demo <directory>\n" +
   "  labeltrace help | version\n\n" +
   "inspect: print human-readable, JSON, or SARIF reports; --html writes a file.\n" +
   "verify: exit 0 when compliant, 1 on validation ERROR, 2 on usage or I/O error.\n" +
   "label: write one TC260 XMP label (PNG, JPEG, WebP, or image-bearing GIF) and verify the output.\n" +
   "       --dedupe explicitly consolidates duplicate AIGC labels and reports that consolidation.\n" +
+  "scan: recursively inspect PNG/JPEG/WebP/GIF/TIFF files and print a JSON array;\n" +
+  "      --csv writes a summary CSV with relative paths and escaped fields.\n" +
+  "      Local subtree/file errors appear as ERROR rows; unreadable root or CSV write failure exits 2.\n" +
   "demo: create clean, labelled, duplicate, JPEG-metadata, and explicit-label examples.\n\n" +
   "Defaults: --label 1; propagator and propagate ID default to the producer values.\n" +
   "Only producer and produce ID are required for label. Files are processed locally.\n"
@@ -71,7 +85,7 @@ pub fn cli_help() -> String {
 ///|
 /// Returns the CLI version string.
 pub fn cli_version() -> String {
-  "LabelTrace MBT 0.1.0"
+  "LabelTrace MBT 0.1.3"
 }
 
 ///|
@@ -286,6 +300,53 @@ fn parse_label(args : Array[String]) -> Result[CliCommand, String] {
 }
 
 ///|
+fn parse_scan(args : Array[String]) -> Result[CliCommand, String] {
+  let positional : Array[String] = []
+  let mut csv : String? = None
+  let mut role = Producer
+  let mut index = 0
+  while index < args.length() {
+    match args[index] {
+      "--csv" => {
+        if csv is Some(_) {
+          return Err("Only one --csv option may be supplied.")
+        }
+        let path = match cli_option_value(args, index, "--csv") {
+          Err(message) => return Err(message)
+          Ok(value) => value
+        }
+        if path.is_empty() {
+          return Err("The --csv output path must not be empty.")
+        }
+        csv = Some(path)
+        index += 2
+      }
+      "--role" => {
+        let value = match cli_option_value(args, index, "--role") {
+          Err(message) => return Err(message)
+          Ok(value) => value
+        }
+        match cli_parse_role(value) {
+          Err(message) => return Err(message)
+          Ok(value) => role = value
+        }
+        index += 2
+      }
+      option if option.has_prefix("-") =>
+        return Err("Unknown scan option: " + option)
+      value => {
+        positional.push(value)
+        index += 1
+      }
+    }
+  }
+  if positional.length() != 1 || positional[0].is_empty() {
+    return Err("scan requires exactly one non-empty directory.")
+  }
+  Ok(Scan({ directory: positional[0], csv, role, }))
+}
+
+///|
 /// Parses command-line arguments after the executable name.
 ///
 /// Every syntax or option error is returned as `Err`; malformed user input never
@@ -310,6 +371,7 @@ pub fn parse_cli(args : Array[String]) -> Result[CliCommand, String] {
     "inspect" => parse_inspect(args[1:].to_owned())
     "verify" => parse_verify(args[1:].to_owned())
     "label" => parse_label(args[1:].to_owned())
+    "scan" => parse_scan(args[1:].to_owned())
     "demo" =>
       if args.length() == 2 && !args[1].is_empty() {
         Ok(Demo(args[1]))

@@ -2,6 +2,20 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.3] - 2026-12-25
+
+### 新增
+
+- CLI 新增 `scan <directory> [--csv <out.csv>] [--role producer|propagator]`：递归扫描 PNG/JPG/JPEG/WebP/GIF/TIF/TIFF（大小写不敏感），调用统一检查并始终输出 JSON 数组到 stdout，可选写入 CSV。
+- CSV 包含 `relative_path,format,occurrences,label,compliant,error` 六列，正确转义逗号、双引号、CR 和 LF；多 Label 值以 `;` 连接，错误列汇总文件级与 occurrence 级 ERROR 信息。
+- 新增可复用纯函数 `csv_escape_field`、`reports_to_csv`、`scan_reports_to_json`、`inspect_scan_image` 与 `is_scan_image_file`。
+
+### 边界与安全
+
+- 扫描跳过符号链接条目以防越出根目录或成环，SubIFD/目录递归预算统一为 64 层；根目录不可读返回退出码 2，局部子目录/文件读取失败生成带 Error 的报告行并保留其余结果，CSV 写入失败在输出 JSON 后返回退出码 2（I/O 诊断写 stderr，stdout 保持纯 JSON）。
+- 图片扩展名下实际是文本的内容在 scan 中记为 ERROR，不会被误判为解析成功。
+- 版本命令字符串与 VERSION/moon.mod 同步到 0.1.3。
+
 ## [0.1.2] - 2026-12-25
 
 ### 新增

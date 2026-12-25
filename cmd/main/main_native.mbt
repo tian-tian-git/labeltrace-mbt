@@ -20,6 +20,20 @@ async fn native_mkdir(path : String) -> Result[Unit, String] {
 }
 
 ///|
+async fn native_list_dir(path : String) -> Result[Array[String], String] {
+  Ok(@fs.readdir(path, sort=true)) catch {
+    error => Err(error.to_string())
+  }
+}
+
+///|
+async fn native_entry_kind(path : String) -> Result[@fs.FileKind, String] {
+  Ok(@fs.kind(path, follow_symlink=false)) catch {
+    error => Err(error.to_string())
+  }
+}
+
+///|
 fn native_io_error(action : String, path : String, error : String) -> Unit {
   println("I/O error while " + action + " '" + path + "': " + error)
 }
@@ -154,11 +168,112 @@ async fn native_demo(directory : String) -> Int32 {
 }
 
 ///|
+async fn native_collect_scan_dir(
+  root : String,
+  relative_dir : String,
+  depth : Int32,
+  output : Array[String],
+  failures : Array[(String, String)],
+) -> Result[Unit, String] {
+  if depth > 64 {
+    failures.push(
+      (relative_dir, "Directory recursion exceeds the 64-level safety limit."),
+    )
+    return Ok(())
+  }
+  let dir_path = if relative_dir.is_empty() {
+    root
+  } else {
+    cli_scan_join(root, relative_dir)
+  }
+  let entries = match native_list_dir(dir_path) {
+    Ok(value) => value
+    Err(message) => {
+      if depth == 0 {
+        return Err(message)
+      }
+      failures.push((relative_dir, message))
+      return Ok(())
+    }
+  }
+  for name in entries {
+    let child_relative = if relative_dir.is_empty() {
+      name
+    } else {
+      relative_dir + "/" + name
+    }
+    let full_path = cli_scan_join(root, child_relative)
+    let kind = match native_entry_kind(full_path) {
+      Ok(value) => value
+      Err(message) => {
+        failures.push((child_relative, message))
+        continue
+      }
+    }
+    if kind is @fs.FileKind::Directory {
+      match
+        native_collect_scan_dir(
+          root,
+          child_relative,
+          depth + 1,
+          output,
+          failures,
+        ) {
+        Ok(_) => ()
+        Err(message) => return Err(message)
+      }
+    } else if kind is @fs.FileKind::Regular &&
+      @lib.is_scan_image_file(child_relative) {
+      output.push(child_relative)
+    }
+  }
+  Ok(())
+}
+
+///|
+async fn native_scan(command : @lib.CliScan) -> Int32 {
+  let found : Array[String] = []
+  let failures : Array[(String, String)] = []
+  match native_collect_scan_dir(command.directory, "", 0, found, failures) {
+    Ok(_) => ()
+    Err(error) => {
+      eprintln("I/O error while scanning '" + command.directory + "': " + error)
+      return 2
+    }
+  }
+  found.sort()
+  let reports : Array[@lib.FileReport] = []
+  for relative in found {
+    let full_path = cli_scan_join(command.directory, relative)
+    match native_read(full_path) {
+      Ok(data) =>
+        reports.push(@lib.inspect_scan_image(data, relative, command.role))
+      Err(error) => reports.push(cli_scan_error_report(relative, error))
+    }
+  }
+  for failure in failures {
+    reports.push(cli_scan_error_report(failure.0, failure.1))
+  }
+  println(@lib.scan_reports_to_json(reports))
+  if command.csv is Some(csv_path) {
+    match native_write(csv_path, @utf8.encode(@lib.reports_to_csv(reports))) {
+      Err(error) => {
+        eprintln("I/O error while writing '" + csv_path + "': " + error)
+        return 2
+      }
+      Ok(_) => ()
+    }
+  }
+  0
+}
+
+///|
 async fn native_run(command : @lib.CliCommand) -> Int32 {
   match command {
     @lib.CliCommand::Inspect(command) => native_inspect(command)
     @lib.CliCommand::Verify(command) => native_verify(command)
     @lib.CliCommand::Label(command) => native_label(command)
+    @lib.CliCommand::Scan(command) => native_scan(command)
     @lib.CliCommand::Demo(directory) => native_demo(directory)
     @lib.CliCommand::Help => {
       println(@lib.cli_help())

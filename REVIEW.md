@@ -1,5 +1,31 @@
 # 独立负面评审归档
 
+## 0.1.3 — CLI scan JSON/CSV（2026-12-25）
+
+### 独立评审输入与发现
+
+- 独立只读评审代理审查未提交的 `scan` 变更，结论：Critical 0，Important 3，Minor 4；确认 CSV 转义规则、扩展名覆盖、符号链接防越界/成环、JSON 恒为数组均无缺陷，既有基线测试零删改。
+- 评审前本机已执行 Node CLI 端到端烟测，覆盖 5 个递归图片文件（含大写 `.TIF`、逗号文件名与逗号目录名）、1 个非图片 `.txt` 过滤、损坏 `.png` 错误行、空目录 `[]` + 仅表头 CSV、不存在根目录退出码 `2`。Windows 不允许文件名含换行控制字符，换行转义由纯函数精确单测覆盖。
+
+### 初次发现与处置
+
+- Important 1（扩展名为 `.png` 的纯文本被 inspect 当普通 text，产生无 Error 报告从而 `compliant=true`）：
+  - 处置：新增公共纯函数 `inspect_scan_image` 供 JS/native scan 统一调用；非图片容器格式（且尚未有 Error）补充显式 `LabelTrace format detection` Error 并计入 `error_count`。新增真实 `inspect` 驱动的伪装文本 `.png` 与正常 PNG 对照测试，以及 occurrence 级字段错误进入 CSV `compliant=false` 和 `error` 列的测试。
+- Important 2（单个局部子目录/entry 元数据错误丢弃全部已扫描结果；CSV 写失败跳过 JSON 输出）：
+  - 处置：JS 与 native 收集器均改为返回 `(已收集文件, 局部错误列表)`，仅根目录读取失败为致命退出 `2`；局部失败追加 `format=unknown`、`compliant=false` 的 Error 报告行，保留其余文件。两端统一先输出 stdout JSON 数组再写 CSV；CSV 写失败时仍返回退出码 `2` 但 stdout JSON 完整保留。help 与 README 已说明该策略。
+- Important 3（`.mbti` 未同步新 API/枚举）：按 AGENTS.md 在收口前执行 `moon info && moon fmt` 并随本提交入库。
+- Minor 1（JS/native 64 层深度限制不一致、JS 先收集全部文件路径）：两端统一 `depth > 64` 记录局部错误行策略；JS 收集所有普通相对路径再在 MoonBit 侧用已单测的 `is_scan_image_file` 过滤，开销与可读性权衡记录于此。
+- Minor 2（`cli_version` 与 VERSION/moon.mod 不一致、README/CHANGELOG 未同步）：`cli_version` 在功能 3 实现时已改为 0.1.3，现同步 VERSION、moon.mod、README、CHANGELOG 并补全英文摘要、功能矩阵、scan 用法、退出码表与已知边界。
+- Minor 3（纯函数测试全为手造报告、缺真实 inspect 驱动测试）：新增 3 个真实 `inspect_bytes`/`build_png` 驱动测试（伪装文本、正常 PNG、非法 Label occurrence 错误）。目录递归/CSV 落盘通过 Node CLI 烟测验证，临时产物位于 gitignore 的 `_build`。
+- Minor 4（`cli_join_path` 在 Linux 目录名以 `\` 结尾时少加分隔符）：新增 scan 专用 `cli_scan_join`（使用 `/` 分隔并仅在尾部已是 `/` 时不重复补），JS/native 扫描路径拼接全部改用该函数。
+
+### 复验证据
+
+- 复验中补充烟测曾发现 `js_io_error` 把 CSV 写失败诊断打印到 stdout，导致 stdout 在 JSON 后多出非 JSON 文本；已将 scan 的根目录/CSV I/O 错误统一改为 `eprintln`（stderr），并复测通过。
+- 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（395/395）、`moon test --target wasm-gc`（395/395）、`moon check --target native cmd/main`（0 errors）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（76 assertions）。
+- Node CLI 补充烟测全部通过：文本伪装 `fake.png` 在 JSON/CSV 中为 `text` 且 `compliant=false`；66 层嵌套目录产生局部超深 ERROR 行但保留根目录文件（共 3 行预期报告）且正常写 CSV；`--csv` 指向已存在目录时退出码为 2、stdout 可被 `JSON.parse` 完整解析、stderr 含 `EISDIR`；根目录不存在时退出码为 2、stdout 为空；`labeltrace version` 输出 `LabelTrace MBT 0.1.3`。
+- 收口状态：Critical = 0，Important = 0。
+
 ## 0.1.2 — GIF XMP 写入与去重（2026-12-25）
 
 ### 测试阶段先行发现与修复

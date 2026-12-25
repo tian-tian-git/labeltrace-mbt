@@ -424,3 +424,30 @@ test "cli demo explicit text has a real five-percent violation" {
   }
   assert_true(found_height_issue)
 }
+
+///|
+test "cli scan parses defaults CSV path and role" {
+  cli_assert_eq(
+    parse_cli(["scan", "photos"]),
+    Ok(Scan({ directory: "photos", csv: None, role: Producer, })),
+  )
+  cli_assert_eq(
+    parse_cli(["scan", "photos", "--csv", "out.csv", "--role", "propagator"]),
+    Ok(Scan({ directory: "photos", csv: Some("out.csv"), role: Propagator, })),
+  )
+}
+
+///|
+test "cli scan validates arity options and help entry" {
+  assert_true(parse_cli(["scan"]) is Err(_))
+  assert_true(parse_cli(["scan", "a", "b"]) is Err(_))
+  assert_true(parse_cli(["scan", ""]) is Err(_))
+  assert_true(parse_cli(["scan", "a", "--csv"]) is Err(_))
+  assert_true(parse_cli(["scan", "a", "--csv", ""]) is Err(_))
+  assert_true(
+    parse_cli(["scan", "a", "--csv", "x.csv", "--csv", "y.csv"]) is Err(_),
+  )
+  assert_true(parse_cli(["scan", "a", "--json"]) is Err(_))
+  assert_true(cli_help().contains("scan <directory>"))
+  assert_true(cli_help().contains("--csv <out.csv>"))
+}

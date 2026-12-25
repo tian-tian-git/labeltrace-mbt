@@ -22,6 +22,8 @@ pub fn cli_version() -> String
 
 pub fn crc32(Bytes) -> UInt32
 
+pub fn csv_escape_field(String) -> String
+
 pub fn demo_files() -> Array[(String, Bytes)]
 
 pub fn detect_file_format(Bytes) -> String
@@ -38,9 +40,13 @@ pub fn inspect_jpeg_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[I
 
 pub fn inspect_png_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
 
+pub fn inspect_scan_image(Bytes, String, Role) -> FileReport
+
 pub fn inspect_tiff_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
 
 pub fn inspect_webp_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
+
+pub fn is_scan_image_file(String) -> Bool
 
 pub fn json_object_get(JsonValue, String) -> JsonValue?
 
@@ -80,7 +86,11 @@ pub fn report_to_json_value(FileReport) -> JsonValue
 
 pub fn report_to_sarif(FileReport) -> String
 
+pub fn reports_to_csv(Array[FileReport]) -> String
+
 pub fn safety_capabilities() -> Array[String]
+
+pub fn scan_reports_to_json(Array[FileReport]) -> String
 
 pub let tc260_namespace : String
 
@@ -134,6 +144,7 @@ pub(all) enum CliCommand {
   Inspect(CliInspect)
   Verify(CliVerify)
   Label(CliLabel)
+  Scan(CliScan)
   Demo(String)
   Help
   Version
@@ -160,6 +171,13 @@ pub(all) enum CliOutput {
   Json
   Sarif
   Html(String)
+}
+
+#derive(Eq)
+pub(all) struct CliScan {
+  directory : String
+  csv : String?
+  role : Role
 }
 
 #derive(Eq)

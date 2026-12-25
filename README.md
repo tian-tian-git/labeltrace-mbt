@@ -4,13 +4,13 @@
 
 LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实践指南，提供纯函数库、命令行工具和本地离线浏览器 Demo。文件在本地处理，不需要上传；核心代码不依赖第三方 MoonBit 包。
 
-当前版本：**0.1.2** · 许可证：**Apache-2.0**
+当前版本：**0.1.3** · 许可证：**Apache-2.0**
 
 ## English summary
 
 LabelTrace MBT is a dependency-free MoonBit toolkit for inspecting, validating, adding, and minimally updating AIGC implicit metadata labels associated with GB 45438—2025 and the TC260 picture-file practice guide. It reads PNG, JPEG, WebP, GIF, classic TIFF/DNG XMP, and selected UTF-8 text carriers; writes one TC260 XMP label to PNG, JPEG, WebP, and image-bearing GIF; and emits human-readable, JSON, HTML, and SARIF 2.1.0 reports. EXIF `UserComment` and TIFF/DNG are read-only, while HEIF is unsupported.
 
-Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, and `demo`; see the detailed Chinese sections below for examples and exit codes.
+Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, `scan`, and `demo`; `scan` recursively inspects image-extension files into a JSON array and optional escaped CSV. See the detailed Chinese sections below for examples and exit codes.
 
 The project intentionally provides **no API for deleting, stripping, erasing, or hiding AIGC labels**. Explicit deduplication only consolidates duplicate AIGC copies. Reports are engineering aids, not legal or regulatory certification.
 
@@ -40,6 +40,7 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | EXIF 辅助解析 | JPEG APP1 中大小端 TIFF、IFD0/ExifIFD、ASCII/UTF-16/原始 UTF-8 `UserComment` | `parse_exif_user_comments` |
 | 显式标识静态规则 | 文本/角标要素、视觉位置与 5% 字高、视频起始画面与 2 秒、语音提示和语速、Morse 节奏 | `check_*_label` 等纯函数 |
 | 报告 | 人类可读文本、JSON、自包含离线 HTML、SARIF 2.1.0 | `report_to_*`、CLI `inspect` |
+| 目录批量扫描 | 递归扫描指定扩展名图片，输出 JSON 数组及可选 RFC 4180 转义 CSV；局部错误保留已扫描结果 | CLI `scan`、`reports_to_csv`、`scan_reports_to_json` |
 | 确定性演示数据 | 生成无标、单标、重复标识、含其他 JPEG 元数据及显式标识违规示例 | CLI `demo` |
 | 本地 Web Demo | 浏览器内检查、展示与写入，提供本地下载，不上传文件 | `web/` |
 
@@ -184,13 +185,28 @@ moon run --target js cmd/main -- label \
 
 `--label` 默认为 `1`；未提供 propagator 参数时，传播者与传播 ID 默认沿用 producer 的对应值。普通 `label` 遇到多份或跨载体冲突标识会拒绝写入，只有显式 `--dedupe` 才允许合并。成功后会重新读取输出文件，确认只有一份可识别标识。
 
-### 5. 退出码
+### 5. 批量目录扫描
+
+```bash
+moon run --target js cmd/main -- scan demo_out
+moon run --target js cmd/main -- scan demo_out --csv demo_out/scan.csv --role propagator
+```
+
+`scan` 递归扫描扩展名为 `.png/.jpg/.jpeg/.webp/.gif/.tif/.tiff`（大小写不敏感）的文件并调用统一检查入口。stdout 始终是 JSON 数组（即使只有 0 或 1 个条目）；每个元素的 `source` 是相对于扫描根目录、使用 `/` 分隔的路径。`--csv <path>` 额外写出 CSV 文件，列为 `relative_path,format,occurrences,label,compliant,error`：
+
+- `label` 取恢复出的 `Label` 值，多份标签以 `;` 连接；
+- `compliant` 表示报告无 ERROR 诊断（与 `verify` 门禁口径一致，无标识但解析正常的图片为 `true`），`error` 汇总文件级和 occurrence 级 ERROR 消息，忽略 Warning/Info；
+- 逗号、双引号、CR、LF 均按 RFC 4180 加双引号包裹并把内部双引号翻倍；纯序列化入口为 `csv_escape_field`、`reports_to_csv`、`scan_reports_to_json`。
+
+扫描跳过符号链接条目以防越出根目录或成环，目录递归预算统一为 64 层。根目录不存在/不可读时向 stderr 打印 I/O 错误并返回退出码 `2`（stdout 不混入非 JSON 文本）；局部子目录不可读、条目元数据获取失败或单个文件读取失败时保留其余结果，并附加 `format=unknown`、`compliant=false` 的 ERROR 报告行。若指定了 `--csv` 但 CSV 写入失败，仍先在 stdout 输出 JSON 汇总，再返回退出码 `2`。`scan` 不改动任何被扫描文件。
+
+### 6. 退出码
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 命令执行成功；对 `verify` 表示没有 ERROR 诊断 |
+| `0` | 命令执行成功；对 `verify` 表示没有 ERROR 诊断；对 `scan` 表示目录扫描及请求的 CSV 写入完成（单文件/局部子树诊断体现在报告行中） |
 | `1` | `verify` 发现 ERROR；或 `label` 的字段、格式、写入、重复合并或写后校验失败 |
-| `2` | 命令行用法错误或文件/目录 I/O 错误 |
+| `2` | 命令行用法错误、扫描根目录读取失败、CSV 写入失败或其他文件 I/O 错误 |
 
 ## 本地 Web Demo
 
@@ -224,6 +240,7 @@ node tools/test_web.mjs
 - **GIF 写入限含图像块的标准容器。** 支持 GIF87a/GIF89a 中 XMP Application Extension 写入和显式 dedupe；为保证输出是实际图片容器，无 `0x2C` 图像描述符的 header-only GIF 返回 `UnsupportedWriteMode`，trailer 后存在尾随字节时返回格式错误。显式 dedupe 合并多份冲突 XMP 时，后续含重复 AIGC 的扩展会剥离 AIGC 值但保留非 AIGC XML（物理 XMP 扩展数可大于 1，而 AIGC 标识恰好 1 份）；单纯重复写入同一已带标 GIF 就地更新，始终只有 1 个 `XMP DataXMP` 扩展。
 - **TIFF/DNG 只读且仅支持经典 TIFF 结构。** 支持 II/MM 与 magic 42 的 tag 700 `BYTE` XMP 提取，不支持 BigTIFF（magic 43）、TIFF XMP 写入或 EXIF `UserComment` 在独立 TIFF 中的语义解释；SubIFD 遍历受最大深度 16、单个指针数组最多 1024 项、全局最多 4096 个 IFD 的安全预算约束。
 - **HEIF/HEIC 不支持。** 不因格式签名或后缀相似而推断检查成功。
+- **`scan` 只按扩展名筛选、不跟随符号链接。** `.dng` 等未列入的扩展名不在 `scan` 范围内（可直接用 `inspect`）；目录递归超过 64 层的子树记录为局部 ERROR 行。图片扩展名下若实际是文本，scan 会补 ERROR 判为 `compliant=false`；扩展名与另一受支持图片格式不一致但确为图片容器时按真实 magic 格式检查。CSV 的 `compliant` 只表示“无 ERROR 诊断/解析成功”，不是法律合规认证；无标识的正常图片只含 Info。
 - **XMP 是有边界的最小扫描器，不是通用 XML 编辑器。** 支持已实现的 RDF/Description、属性/元素形式和实体处理；对未知结构、无法安全定位的内容会拒绝修改。读取覆盖范围也不等于任意 XML 语义验证。
 - **压缩及混合内容采取保守失败。** PNG 中含冲突标识的压缩 XMP、JPEG 中混合其他内容的 COM/APPn 等不能安全更新时会报错，不自动降级为破坏式处理。
 - **native 的本机验证边界。** 本次 Windows 开发环境没有 MSVC/gcc，本机不能完成 native 编译验收；Ubuntu CI 负责 native 测试和 CLI 烟测，Windows CI 只声明 JS 与 `wasm-gc` 结果，不把不可控的 Windows native 问题隐藏为成功。

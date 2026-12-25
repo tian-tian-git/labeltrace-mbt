@@ -38,6 +38,43 @@ extern "js" fn node_mkdir(path : String) -> Unit =
   #| }
 
 ///|
+extern "js" fn node_collect_scan_files(root : String) -> String =
+  #| function(root) {
+  #|   const fs = require("node:fs");
+  #|   const path = require("node:path");
+  #|   const rootAbs = path.resolve(root);
+  #|   const paths = [];
+  #|   const errors = [];
+  #|   const walk = (directory, relativeDir, depth) => {
+  #|     if (depth > 64) {
+  #|       errors.push({ path: relativeDir, message: "Directory recursion exceeds the 64-level safety limit." });
+  #|       return;
+  #|     }
+  #|     let entries;
+  #|     try {
+  #|       entries = fs.readdirSync(directory, { withFileTypes: true });
+  #|     } catch (error) {
+  #|       if (depth === 0) throw error;
+  #|       errors.push({ path: relativeDir, message: String(error) });
+  #|       return;
+  #|     }
+  #|     for (const entry of entries) {
+  #|       const full = path.join(directory, entry.name);
+  #|       const relative = relativeDir ? relativeDir + "/" + entry.name : entry.name;
+  #|       if (entry.isDirectory()) walk(full, relative, depth + 1);
+  #|       else if (entry.isFile()) paths.push(relative);
+  #|     }
+  #|   };
+  #|   try {
+  #|     walk(rootAbs, "", 0);
+  #|     errors.sort((a, b) => a.path < b.path ? -1 : (a.path > b.path ? 1 : 0));
+  #|     return JSON.stringify({ paths: paths, errors: errors, root_error: "" });
+  #|   } catch (error) {
+  #|     return JSON.stringify({ paths: [], errors: [], root_error: String(error) });
+  #|   }
+  #| }
+
+///|
 fn js_read(path : String) -> Result[Bytes, String] {
   let data = node_read_file(path)
   let error = node_last_error()
@@ -205,11 +242,96 @@ fn js_demo(directory : String) -> Int32 {
 }
 
 ///|
+fn js_scan_paths(
+  text : String,
+) -> Result[(Array[String], Array[(String, String)]), String] {
+  let value = match @lib.parse_json(text) {
+    Ok(parsed) => parsed
+    Err(message) => return Err(message)
+  }
+  let root_error = match @lib.json_object_get(value, "root_error") {
+    Some(@lib.JsonValue::String(message)) => message
+    _ => ""
+  }
+  if !root_error.is_empty() {
+    return Err(root_error)
+  }
+  let paths : Array[String] = []
+  match @lib.json_object_get(value, "paths") {
+    Some(@lib.JsonValue::Array(items)) =>
+      for item in items {
+        match item {
+          @lib.JsonValue::String(path) => paths.push(path)
+          _ => return Err("Invalid scan file list entry.")
+        }
+      }
+    _ => return Err("Invalid scan directory response.")
+  }
+  let failures : Array[(String, String)] = []
+  match @lib.json_object_get(value, "errors") {
+    Some(@lib.JsonValue::Array(items)) =>
+      for item in items {
+        let path = match @lib.json_object_get(item, "path") {
+          Some(@lib.JsonValue::String(name)) => name
+          _ => return Err("Invalid scan directory error entry.")
+        }
+        let message = match @lib.json_object_get(item, "message") {
+          Some(@lib.JsonValue::String(text)) => text
+          _ => return Err("Invalid scan directory error message.")
+        }
+        failures.push((path, message))
+      }
+    _ => return Err("Invalid scan directory errors field.")
+  }
+  paths.sort()
+  Ok((paths, failures))
+}
+
+///|
+fn js_scan(command : @lib.CliScan) -> Int32 {
+  let (found, failures) = match
+    js_scan_paths(node_collect_scan_files(command.directory)) {
+    Ok(value) => value
+    Err(error) => {
+      eprintln("I/O error while scanning '" + command.directory + "': " + error)
+      return 2
+    }
+  }
+  let reports : Array[@lib.FileReport] = []
+  for relative in found {
+    if !@lib.is_scan_image_file(relative) {
+      continue
+    }
+    let full_path = cli_scan_join(command.directory, relative)
+    match js_read(full_path) {
+      Ok(data) =>
+        reports.push(@lib.inspect_scan_image(data, relative, command.role))
+      Err(error) => reports.push(cli_scan_error_report(relative, error))
+    }
+  }
+  for failure in failures {
+    reports.push(cli_scan_error_report(failure.0, failure.1))
+  }
+  println(@lib.scan_reports_to_json(reports))
+  if command.csv is Some(csv_path) {
+    match js_write(csv_path, @utf8.encode(@lib.reports_to_csv(reports))) {
+      Err(error) => {
+        eprintln("I/O error while writing '" + csv_path + "': " + error)
+        return 2
+      }
+      Ok(_) => ()
+    }
+  }
+  0
+}
+
+///|
 fn js_run(command : @lib.CliCommand) -> Int32 {
   match command {
     @lib.CliCommand::Inspect(command) => js_inspect(command)
     @lib.CliCommand::Verify(command) => js_verify(command)
     @lib.CliCommand::Label(command) => js_label(command)
+    @lib.CliCommand::Scan(command) => js_scan(command)
     @lib.CliCommand::Demo(directory) => js_demo(directory)
     @lib.CliCommand::Help => {
       println(@lib.cli_help())

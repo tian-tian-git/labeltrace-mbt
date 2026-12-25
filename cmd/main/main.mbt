@@ -8,6 +8,15 @@ fn cli_join_path(directory : String, name : String) -> String {
 }
 
 ///|
+fn cli_scan_join(directory : String, relative : String) -> String {
+  if directory.is_empty() || directory.has_suffix("/") {
+    directory + relative
+  } else {
+    directory + "/" + relative
+  }
+}
+
+///|
 fn cli_join_documents(documents : Array[String]) -> String {
   let output = StringBuilder(capacity=256)
   output.write_char('[')
@@ -100,6 +109,26 @@ fn cli_inspect_file(
   role : @lib.Role,
 ) -> @lib.FileReport {
   @lib.inspect_bytes(data, role~, source=path)
+}
+
+///|
+fn cli_scan_error_report(path : String, message : String) -> @lib.FileReport {
+  {
+    source: path,
+    file_format: "unknown",
+    file_size: 0,
+    occurrences: [],
+    issues: [
+      @lib.Issue::new(
+        @lib.Severity::Error,
+        "LabelTrace I/O",
+        message,
+        location=path,
+      ),
+    ],
+    error_count: 1,
+    warning_count: 0,
+  }
 }
 
 ///|
