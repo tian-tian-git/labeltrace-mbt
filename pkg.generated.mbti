@@ -20,6 +20,8 @@ pub fn cli_help() -> String
 
 pub fn cli_version() -> String
 
+pub fn compliance_to_json(ComplianceResult) -> JsonValue
+
 pub fn crc32(Bytes) -> UInt32
 
 pub fn csv_escape_field(String) -> String
@@ -80,9 +82,9 @@ pub fn render_human_report(FileReport) -> String
 
 pub fn report_to_html(FileReport) -> String
 
-pub fn report_to_json(FileReport) -> String
+pub fn report_to_json(FileReport, role? : Role, include_compliance? : Bool) -> String
 
-pub fn report_to_json_value(FileReport) -> JsonValue
+pub fn report_to_json_value(FileReport, role? : Role, include_compliance? : Bool) -> JsonValue
 
 pub fn report_to_sarif(FileReport) -> String
 
@@ -90,7 +92,7 @@ pub fn reports_to_csv(Array[FileReport]) -> String
 
 pub fn safety_capabilities() -> Array[String]
 
-pub fn scan_reports_to_json(Array[FileReport]) -> String
+pub fn scan_reports_to_json(Array[FileReport], role? : Role) -> String
 
 pub let tc260_namespace : String
 
@@ -101,6 +103,10 @@ pub fn tiff_source_has_extension(String) -> Bool
 pub fn update_xmp_label(String, AigcLabel, Bool) -> Result[String, String]
 
 pub fn validate_aigc_label(AigcLabel, Role) -> Array[Issue]
+
+pub fn validate_label_compliance(AigcLabel, role? : Role) -> ComplianceResult
+
+pub fn validate_report_compliance(FileReport, role? : Role) -> ComplianceResult
 
 pub fn write_error_message(WriteError) -> String
 
@@ -187,6 +193,24 @@ pub(all) struct CliVerify {
 }
 
 #derive(Eq)
+pub(all) struct ComplianceIssue {
+  code : String
+  severity : Severity
+  field : String
+  message : String
+}
+pub fn ComplianceIssue::new(String, Severity, String, String) -> Self
+
+#derive(Eq)
+pub(all) struct ComplianceResult {
+  issues : Array[ComplianceIssue]
+  passed : Bool
+  error_count : Int32
+  warning_count : Int32
+}
+pub fn ComplianceResult::pass(Self) -> Bool
+
+#derive(Eq)
 pub(all) struct FileReport {
   source : String
   file_format : String
@@ -196,6 +220,7 @@ pub(all) struct FileReport {
   error_count : Int32
   warning_count : Int32
 }
+pub fn FileReport::compliance(Self, role? : Role) -> ComplianceResult
 pub fn FileReport::has_errors(Self) -> Bool
 
 #derive(Eq)

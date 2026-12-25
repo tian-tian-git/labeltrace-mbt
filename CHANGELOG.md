@@ -2,6 +2,14 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.4] - 2026-12-25
+
+### 新增
+
+- 新增结构化 TC260/GB 45438 合规校验模块 `compliance.mbt`：`ComplianceIssue`（`code`/`severity`/`field`/`message`）与 `ComplianceResult`（`issues`/`passed`/`pass()`/`error_count`/`warning_count`）。
+- 新增 `validate_label_compliance`、`validate_report_compliance`、`FileReport::compliance` 与 `compliance_to_json`：覆盖 Label 合法性、四个必填标识非空、producer 首次写入传播一致性、字符与 ReservedCode 格式，以及报告级无标识/多份标识/不可解析判定。
+- `report_to_json_value` 与 `report_to_json` 增加可选参数 `role~`（默认 `Producer`，与 `inspect_bytes` 一致）和 `include_compliance~`（默认 `true`），在输出 JSON 对象中附加 `compliance` 字段；CLI `inspect --json`、scan 与 Web adapter 均透传角色。报告级结论同时继承已有解析/载体 Error 诊断（`TC260_E_REPORT_DIAGNOSTIC`），不与 `has_errors` 矛盾；不改变 `FileReport` 结构体字段布局。
+
 ## [0.1.3] - 2026-12-25
 
 ### 新增

@@ -4,7 +4,7 @@
 
 LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实践指南，提供纯函数库、命令行工具和本地离线浏览器 Demo。文件在本地处理，不需要上传；核心代码不依赖第三方 MoonBit 包。
 
-当前版本：**0.1.3** · 许可证：**Apache-2.0**
+当前版本：**0.1.4** · 许可证：**Apache-2.0**
 
 ## English summary
 
@@ -32,6 +32,7 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | --- | --- | --- |
 | 隐式标识解析 | 扫描 PNG、JPEG、WebP、GIF、经典 TIFF/DNG XMP 及选定 UTF-8 文本载体，报告位置、编码形态和七字段 | `inspect_bytes`、CLI `inspect` |
 | 字段与角色校验 | 校验 `Label`、必填标识符、字符风险、producer 首次写入一致性及 propagator 场景 | `validate_aigc_label`、CLI `--role` |
+| 结构化 TC260 合规校验 | 对七字段与整份报告输出带稳定 `code`/`severity`/`field`/`message` 的 issue 数组和 `pass` 结论（继承既有解析/载体 Error），并以可选 `compliance` 字段写入 inspect JSON（`include_compliance=false` 可关闭） | `validate_label_compliance`、`validate_report_compliance`、`report_to_json` |
 | 唯一性检查 | 汇总所有已识别载体，多份隐式标识触发 GB 45438—2025 §6.1(c) 错误 | `inspect` / `verify` |
 | TIFF/DNG XMP 读取 | 支持 II/MM 字节序、IFD0/链接 IFD/SubIFD/ExifIFD 有界防环遍历及 tag 700 `BYTE` 提取 | `extract_tiff_xmp`、`inspect_tiff_occurrences` |
 | XMP 写入与规范更新 | 向 PNG、JPEG、WebP 及含图像块的 GIF 添加或最小更新一份 TC260 XMP，并在写后重读检查 | `write_xmp_label`、`write_gif_xmp`、CLI `label` |

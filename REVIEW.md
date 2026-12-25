@@ -83,3 +83,23 @@
 
 - 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（380/380）、`moon test --target wasm-gc`（380/380）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（73 assertions）。
 - 收口状态：Critical = 0，Important = 0。
+
+## 0.1.4 — 结构化 TC260 合规校验（2026-12-25）
+
+### 独立评审输入
+
+- 基线：395/395（JS 与 wasm-gc）。独立只读评审代理审查 `compliance.mbt`、`compliance_wbtest.mbt`、`report.mbt` 及调用方 diff，初次结论：Critical 0，Important 2，Minor 4。
+
+### 初次发现与处置
+
+- Important 1（报告已有解析/载体 Error 被忽略，出现 `has_errors=true` 但 `compliance.pass=true` 的矛盾）：已修复。`validate_report_compliance` 汇总 `report.issues` 与 `occurrence.issues` 中的 Error 诊断（按 field 去重避免与七字段规则重复），以 `TC260_E_REPORT_DIAGNOSTIC` 计入失败；补容器 CRC 错误与缺失 ReservedCode1 解析错误的回归测试。
+- Important 2（报告级默认 `Propagator` 与 `inspect_bytes`/CLI 默认 `Producer` 分裂，且 CLI/Web/scan 序列化丢 `role`）：已修复。报告级入口统一默认 `Producer`，`cli_json_reports`/`scan_reports_to_json`/Web adapter 均透传角色；补 `role` 参数改变首写结论的测试。
+- Minor 1（首写抑制只看传播侧非空）：已同时要求来源侧非空，补 `content_producer=""` 抑制测试。
+- Minor 2（Label 非法值叠加字符集报错、ReservedCode 同字段 Error+Warning 冗余及文案语气）：非法 Label 不再跑通用字符集检查；ReservedCode 有控制字符 Error 时不再叠 Warning，文案改为建议性表述。
+- Minor 3（“可选字段”无开关）：`report_to_json_value`/`report_to_json` 增加 `include_compliance~ : Bool = true`，`false` 时省略 `compliance` 键并加测试。
+- Minor 4（测试盲区）：已补 JSON `issues[0]` 的 `code`/`severity`/`field`/`message` 四键断言、首写空值抑制、角色透传与既有 Error 继承断言；清理重复断言。
+
+### 复验证据
+
+- 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（406/406，返回码 0）、`moon test --target wasm-gc`（406/406，返回码 0）、`moon check --target native cmd/main`（0 errors）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（76 assertions）。
+- 收口状态：Critical = 0，Important = 0。未改动任何既有测试断言；无任何删除/剥离/隐匿 AIGC 标识 API。

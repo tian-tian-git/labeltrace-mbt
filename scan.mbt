@@ -167,10 +167,13 @@ pub fn reports_to_csv(reports : Array[FileReport]) -> String {
 
 ///|
 /// Serializes scan reports as a JSON array, including zero or one report.
-pub fn scan_reports_to_json(reports : Array[FileReport]) -> String {
+pub fn scan_reports_to_json(
+  reports : Array[FileReport],
+  role~ : Role = Producer,
+) -> String {
   let values : Array[JsonValue] = []
   for report in reports {
-    values.push(report_to_json_value(report))
+    values.push(report_to_json_value(report, role~))
   }
   json_stringify(Array(values))
 }

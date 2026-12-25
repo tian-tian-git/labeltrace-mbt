@@ -31,13 +31,16 @@ fn cli_join_documents(documents : Array[String]) -> String {
 }
 
 ///|
-fn cli_json_reports(reports : Array[@lib.FileReport]) -> String {
+fn cli_json_reports(
+  reports : Array[@lib.FileReport],
+  role : @lib.Role,
+) -> String {
   if reports.length() == 1 {
-    return @lib.report_to_json(reports[0])
+    return @lib.report_to_json(reports[0], role~)
   }
   let documents : Array[String] = []
   for report in reports {
-    documents.push(@lib.report_to_json(report))
+    documents.push(@lib.report_to_json(report, role~))
   }
   cli_join_documents(documents)
 }

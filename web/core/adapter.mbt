@@ -93,7 +93,7 @@ fn adapter_inspect(hex : String, role_name : String) -> String {
         @lib.JsonValue::Object([
           ("ok", @lib.JsonValue::Bool(true)),
           ("error", @lib.JsonValue::String("")),
-          ("report", @lib.report_to_json_value(report)),
+          ("report", @lib.report_to_json_value(report, role~)),
         ]),
       )
     }
@@ -136,7 +136,10 @@ fn adapter_write(
           ("ok", @lib.JsonValue::Bool(true)),
           ("hex", @lib.JsonValue::String(adapter_encode_hex(output))),
           ("error", @lib.JsonValue::String("")),
-          ("report", @lib.report_to_json_value(report)),
+          (
+            "report",
+            @lib.report_to_json_value(report, role=@lib.Role::Propagator),
+          ),
         ]),
       )
     }

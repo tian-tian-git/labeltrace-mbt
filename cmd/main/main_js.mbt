@@ -126,7 +126,7 @@ fn js_inspect(command : @lib.CliInspect) -> Int32 {
   }
   match command.output {
     @lib.CliOutput::Human => println(cli_human_reports(reports))
-    @lib.CliOutput::Json => println(cli_json_reports(reports))
+    @lib.CliOutput::Json => println(cli_json_reports(reports, command.role))
     @lib.CliOutput::Sarif => println(cli_sarif_reports(reports))
     @lib.CliOutput::Html(path) =>
       match js_write(path, @utf8.encode(cli_html_reports(reports))) {
@@ -312,7 +312,7 @@ fn js_scan(command : @lib.CliScan) -> Int32 {
   for failure in failures {
     reports.push(cli_scan_error_report(failure.0, failure.1))
   }
-  println(@lib.scan_reports_to_json(reports))
+  println(@lib.scan_reports_to_json(reports, role=command.role))
   if command.csv is Some(csv_path) {
     match js_write(csv_path, @utf8.encode(@lib.reports_to_csv(reports))) {
       Err(error) => {

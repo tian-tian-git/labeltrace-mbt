@@ -79,12 +79,19 @@ fn report_occurrence_json(occurrence : LabelOccurrence) -> JsonValue {
 
 ///|
 /// Converts a complete inspection report to this package's own JSON value type.
-pub fn report_to_json_value(report : FileReport) -> JsonValue {
+///
+/// When `include_compliance` is true, includes a `compliance` summary validated
+/// under `role` alongside the standard report fields.
+pub fn report_to_json_value(
+  report : FileReport,
+  role~ : Role = Producer,
+  include_compliance~ : Bool = true,
+) -> JsonValue {
   let occurrences : Array[JsonValue] = []
   for occurrence in report.occurrences {
     occurrences.push(report_occurrence_json(occurrence))
   }
-  Object([
+  let members : Array[(String, JsonValue)] = [
     ("source", String(report.source)),
     ("format", String(report.file_format)),
     ("size", Number(report.file_size.to_double())),
@@ -103,13 +110,26 @@ pub fn report_to_json_value(report : FileReport) -> JsonValue {
     ),
     ("occurrences", Array(occurrences)),
     ("issues", report_issues_json(report.issues)),
-  ])
+  ]
+  if include_compliance {
+    members.push(
+      (
+        "compliance",
+        compliance_to_json(validate_report_compliance(report, role~)),
+      ),
+    )
+  }
+  Object(members)
 }
 
 ///|
 /// Serializes a complete inspection report as valid JSON.
-pub fn report_to_json(report : FileReport) -> String {
-  json_stringify(report_to_json_value(report))
+pub fn report_to_json(
+  report : FileReport,
+  role~ : Role = Producer,
+  include_compliance~ : Bool = true,
+) -> String {
+  json_stringify(report_to_json_value(report, role~, include_compliance~))
 }
 
 ///|
