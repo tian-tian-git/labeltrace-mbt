@@ -26,6 +26,8 @@ pub fn demo_files() -> Array[(String, Bytes)]
 
 pub fn detect_file_format(Bytes) -> String
 
+pub fn extract_tiff_xmp(Bytes) -> Result[Array[Bytes], String]
+
 pub fn has_error_severity(Array[Issue]) -> Bool
 
 pub fn inspect_bytes(Bytes, role? : Role, source? : String) -> FileReport
@@ -35,6 +37,8 @@ pub fn inspect_gif_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Is
 pub fn inspect_jpeg_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
 
 pub fn inspect_png_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
+
+pub fn inspect_tiff_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
 
 pub fn inspect_webp_occurrences(Bytes, Role) -> (Array[LabelOccurrence], Array[Issue])
 
@@ -79,6 +83,10 @@ pub fn report_to_sarif(FileReport) -> String
 pub fn safety_capabilities() -> Array[String]
 
 pub let tc260_namespace : String
+
+pub fn tiff_has_magic(Bytes) -> Bool
+
+pub fn tiff_source_has_extension(String) -> Bool
 
 pub fn update_xmp_label(String, AigcLabel, Bool) -> Result[String, String]
 
@@ -245,6 +253,7 @@ pub(all) enum Profile {
   JpegComment
   WebpXmp
   GifXmp
+  TiffXmp
   TextJson
 }
 

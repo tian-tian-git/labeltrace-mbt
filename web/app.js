@@ -2,7 +2,7 @@
 
 (() => {
   const MAX_FILE_SIZE = 64 * 1024 * 1024;
-  const SUPPORTED_EXTENSION = /\.(png|jpe?g|webp|gif)$/i;
+  const SUPPORTED_EXTENSION = /\.(png|jpe?g|webp|gif|tiff?)$/i;
   const HEX_DIGITS = "0123456789abcdef";
   const core = globalThis.LabelTraceCore;
   const state = { files: [], sequence: 0, output: null };

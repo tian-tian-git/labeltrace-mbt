@@ -16,6 +16,7 @@ fn report_profile(profile : Profile) -> String {
     JpegComment => "JpegComment"
     WebpXmp => "WebpXmp"
     GifXmp => "GifXmp"
+    TiffXmp => "TiffXmp"
     TextJson => "TextJson"
   }
 }

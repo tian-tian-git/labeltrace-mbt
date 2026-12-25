@@ -2,6 +2,14 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.1] - 2026-12-25
+
+### 新增
+
+- 新增纯 MoonBit 经典 TIFF/DNG（II/MM 字节序，magic 42）IFD0、链接 IFD、SubIFD 与 ExifIFD 有界防环遍历及 tag 700 `BYTE` XMP 提取。
+- `inspect_bytes` 按 TIFF/DNG magic 或 `.tif`/`.tiff` 扩展名路由到 TIFF 检查器，报告新增 `TiffXmp` 载体类型。
+- 浏览器 Web Demo 文件选择支持 `.tif`/`.tiff`；TIFF 写入明确返回 `UnsupportedWriteMode`。
+
 ## [0.1.0] - 2026-12-25
 
 ### 新增

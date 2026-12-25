@@ -4,11 +4,11 @@
 
 LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实践指南，提供纯函数库、命令行工具和本地离线浏览器 Demo。文件在本地处理，不需要上传；核心代码不依赖第三方 MoonBit 包。
 
-当前版本：**0.1.0** · 许可证：**Apache-2.0**
+当前版本：**0.1.1** · 许可证：**Apache-2.0**
 
 ## English summary
 
-LabelTrace MBT is a dependency-free MoonBit toolkit for inspecting, validating, adding, and minimally updating AIGC implicit metadata labels associated with GB 45438—2025 and the TC260 picture-file practice guide. It reads PNG, JPEG, WebP, GIF, and selected UTF-8 text carriers; writes one TC260 XMP label to PNG, JPEG, and WebP; and emits human-readable, JSON, HTML, and SARIF 2.1.0 reports. EXIF `UserComment` and GIF are read-only, while HEIF is unsupported.
+LabelTrace MBT is a dependency-free MoonBit toolkit for inspecting, validating, adding, and minimally updating AIGC implicit metadata labels associated with GB 45438—2025 and the TC260 picture-file practice guide. It reads PNG, JPEG, WebP, GIF, classic TIFF/DNG XMP, and selected UTF-8 text carriers; writes one TC260 XMP label to PNG, JPEG, and WebP; and emits human-readable, JSON, HTML, and SARIF 2.1.0 reports. EXIF `UserComment`, TIFF/DNG, and GIF are read-only, while HEIF is unsupported.
 
 Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, and `demo`; see the detailed Chinese sections below for examples and exit codes.
 
@@ -30,9 +30,10 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 
 | 能力 | 当前实现 | 入口 |
 | --- | --- | --- |
-| 隐式标识解析 | 扫描 PNG、JPEG、WebP、GIF 及选定 UTF-8 文本载体，报告位置、编码形态和七字段 | `inspect_bytes`、CLI `inspect` |
+| 隐式标识解析 | 扫描 PNG、JPEG、WebP、GIF、经典 TIFF/DNG XMP 及选定 UTF-8 文本载体，报告位置、编码形态和七字段 | `inspect_bytes`、CLI `inspect` |
 | 字段与角色校验 | 校验 `Label`、必填标识符、字符风险、producer 首次写入一致性及 propagator 场景 | `validate_aigc_label`、CLI `--role` |
 | 唯一性检查 | 汇总所有已识别载体，多份隐式标识触发 GB 45438—2025 §6.1(c) 错误 | `inspect` / `verify` |
+| TIFF/DNG XMP 读取 | 支持 II/MM 字节序、IFD0/链接 IFD/SubIFD/ExifIFD 有界防环遍历及 tag 700 `BYTE` 提取 | `extract_tiff_xmp`、`inspect_tiff_occurrences` |
 | XMP 写入与规范更新 | 向 PNG、JPEG、WebP 添加或最小更新一份 TC260 XMP，并在写后重读检查 | `write_xmp_label`、CLI `label` |
 | 显式重复合并 | 只有指定 `--dedupe` 或 `dedupe=true` 才合并重复 AIGC 副本，并报告合并行为 | CLI `label --dedupe` |
 | PNG 压缩 XMP 读取 | 纯 MoonBit zlib/DEFLATE 解压，支持未压缩和压缩的 XMP iTXt 读取 | `zlib_decompress`、PNG 检查器 |
@@ -52,6 +53,7 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | JPEG | APP1 XMP；EXIF `UserComment`；COM AIGC JSON；其他 APPn 明文候选 | 支持 APP1 XMP；保留 SOS 后熵编码数据 | 支持可安全识别的重复 XMP、纯 AIGC COM/APPn 副本 | EXIF 只读；混合内容的 COM/APPn 不做危险拆分；APP1 超过段长限制会报错 |
 | WebP | RIFF `XMP ` chunk（FourCC 含尾部空格） | 支持；保留非 XMP chunk，处理奇数字节填充和 RIFF 长度 | 支持合并不同 XMP chunk 中的重复 AIGC 值 | 不做 WebP 图像重编码 |
 | GIF | GIF87a/GIF89a 的 XMP Application Extension 与子块拼接 | **不支持，只读** | 不适用 | 写入请求返回 `UnsupportedWriteMode` |
+| TIFF/DNG | 经典 TIFF（magic 42）II/MM 字节序 IFD0、链接 IFD、SubIFD、ExifIFD 中的 tag 700 `BYTE` XMP | **不支持，只读** | 不适用 | 支持扩展名或 magic 路由；不支持 BigTIFF（magic 43）结构；写入返回 `UnsupportedWriteMode` |
 | UTF-8 文本 | 选定 XMP 文本，或单个内层/外层 AIGC JSON 文档 | **不支持，只读** | 不适用 | 不是任意文本或通用 XML 处理器 |
 | HEIF/HEIC | **不支持** | **不支持** | 不适用 | 不声称解析 HEIF 容器或其中的 EXIF/XMP |
 
@@ -220,6 +222,7 @@ node tools/test_web.mjs
 
 - **EXIF `UserComment` 只读不写。** JPEG 中可解析大小端 TIFF 和多种注释编码，但不实现 TIFF 结构重写；与 XMP 冲突时明确报 `UnsupportedWriteMode`，不会删除 EXIF 来“解决”冲突。
 - **GIF 只读。** 可读取 XMP Application Extension，不支持 GIF 写入或 dedupe。
+- **TIFF/DNG 只读且仅支持经典 TIFF 结构。** 支持 II/MM 与 magic 42 的 tag 700 `BYTE` XMP 提取，不支持 BigTIFF（magic 43）、TIFF XMP 写入或 EXIF `UserComment` 在独立 TIFF 中的语义解释；SubIFD 遍历受最大深度 16、单个指针数组最多 1024 项、全局最多 4096 个 IFD 的安全预算约束。
 - **HEIF/HEIC 不支持。** 不因格式签名或后缀相似而推断检查成功。
 - **XMP 是有边界的最小扫描器，不是通用 XML 编辑器。** 支持已实现的 RDF/Description、属性/元素形式和实体处理；对未知结构、无法安全定位的内容会拒绝修改。读取覆盖范围也不等于任意 XML 语义验证。
 - **压缩及混合内容采取保守失败。** PNG 中含冲突标识的压缩 XMP、JPEG 中混合其他内容的 COM/APPn 等不能安全更新时会报错，不自动降级为破坏式处理。

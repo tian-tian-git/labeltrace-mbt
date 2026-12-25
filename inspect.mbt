@@ -35,6 +35,8 @@ pub fn detect_file_format(data : Bytes) -> String {
   } else if inspect_has_prefix(data, b"GIF87a") ||
     inspect_has_prefix(data, b"GIF89a") {
     "gif"
+  } else if tiff_has_magic(data) {
+    "tiff"
   } else if data.is_empty() {
     "unknown"
   } else {
@@ -187,7 +189,13 @@ pub fn inspect_bytes(
   role~ : Role = Producer,
   source~ : String = "",
 ) -> FileReport {
-  let file_format = detect_file_format(data)
+  let detected_format = detect_file_format(data)
+  let file_format = if detected_format == "tiff" ||
+    tiff_source_has_extension(source) {
+    "tiff"
+  } else {
+    detected_format
+  }
   let occurrences : Array[LabelOccurrence] = []
   let issues : Array[Issue] = []
   match file_format {
@@ -211,13 +219,18 @@ pub fn inspect_bytes(
       occurrences.append(result.0)
       issues.append(result.1)
     }
+    "tiff" => {
+      let result = inspect_tiff_occurrences(data, role)
+      occurrences.append(result.0)
+      issues.append(result.1)
+    }
     "text" => occurrences.append(inspect_text(data, role))
     _ =>
       issues.push(
         inspect_issue(
           Error,
           "LabelTrace format detection",
-          "Unknown file format; expected PNG, JPEG, WebP, GIF, or valid UTF-8 text.",
+          "Unknown file format; expected PNG, JPEG, WebP, GIF, TIFF/DNG, or valid UTF-8 text.",
           "file signature",
         ),
       )
@@ -348,6 +361,13 @@ pub fn write_xmp_label(
     return Err(
       UnsupportedWriteMode(
         "GIF XMP writing is not supported; inspection is available.",
+      ),
+    )
+  }
+  if file_format == "tiff" {
+    return Err(
+      UnsupportedWriteMode(
+        "TIFF XMP writing is not supported; inspection is available.",
       ),
     )
   }

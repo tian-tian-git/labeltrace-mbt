@@ -101,6 +101,7 @@ pub(all) enum Profile {
   JpegComment
   WebpXmp
   GifXmp
+  TiffXmp
   TextJson
 }
 
