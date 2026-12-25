@@ -2,6 +2,14 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.6] - 2026-12-25
+
+### 新增
+
+- 新增 CLI `report <file...> [--html <out.html>] [--role producer|propagator]`（`--html` 必填）独立合规 HTML 导出子命令：输出自包含单页中文报告，内联 CSS、无脚本、带 `default-src 'none'` CSP，严格转义所有动态字段；输出路径与任一输入路径词法规范化别名相同则拒绝（退出码 2）；JS CLI 另通过 `path.resolve`、Windows 大小写归一、`stat` dev/inode 与 `realpath` 拒绝符号链接/硬链接/大小写别名，防止覆盖被检文件。SHA-256 按 64 字节流式分块处理，额外内存仅最多 128 字节填充尾。报告同时列出原始文件与载体诊断明细（含 Warning），避免计数口径误读。
+- 新增纯函数 `report_to_compliance_html` 与 `reports_to_compliance_html`：包含文件 SHA-256、字节大小、格式、标识出现次数、Label 值、UTC 生成时间与结构化合规 issue 列表（`code`/`severity`/`field`/`message`）。JS 与 native CLI 均通过 `@env.now()` 生成 UTC 时间戳。
+- 新增纯 MoonBit 无第三方依赖 `sha256_hex`（FIPS 180-4，标准测试向量与 Node `crypto` 交叉验证）和 `epoch_ms_to_iso8601`。版本同步到 0.1.6。
+
 ## [0.1.5] - 2026-12-25
 
 ### 新增

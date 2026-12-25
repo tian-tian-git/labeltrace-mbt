@@ -4,13 +4,13 @@
 
 LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实践指南，提供纯函数库、命令行工具和本地离线浏览器 Demo。文件在本地处理，不需要上传；核心代码不依赖第三方 MoonBit 包。
 
-当前版本：**0.1.5** · 许可证：**Apache-2.0**
+当前版本：**0.1.6** · 许可证：**Apache-2.0**
 
 ## English summary
 
 LabelTrace MBT is a dependency-free MoonBit toolkit for inspecting, validating, adding, and minimally updating AIGC implicit metadata labels associated with GB 45438—2025 and the TC260 picture-file practice guide. It reads PNG, JPEG, WebP, GIF, classic TIFF/DNG XMP, and selected UTF-8 text carriers; writes one TC260 XMP label to PNG, JPEG, WebP, and image-bearing GIF; and emits human-readable, JSON, HTML, and SARIF 2.1.0 reports. EXIF `UserComment` and TIFF/DNG are read-only, while HEIF is unsupported.
 
-Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, `scan`, and `demo`; `scan` recursively inspects image-extension files into a JSON array and optional escaped CSV. See the detailed Chinese sections below for examples and exit codes.
+Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, `scan`, `report`, and `demo`; `scan` recursively inspects image-extension files into a JSON array and optional escaped CSV, and `report` exports a self-contained Chinese compliance HTML report with SHA-256, Label values, compliance issues, and UTC generation time. See the detailed Chinese sections below for examples and exit codes.
 
 The project intentionally provides **no API for deleting, stripping, erasing, or hiding AIGC labels**. Explicit deduplication only consolidates duplicate AIGC copies. Reports are engineering aids, not legal or regulatory certification.
 
@@ -42,6 +42,7 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | EXIF 辅助解析 | JPEG APP1 中大小端 TIFF、IFD0/ExifIFD、ASCII/UTF-16/原始 UTF-8 `UserComment` | `parse_exif_user_comments` |
 | 显式标识静态规则 | 文本/角标要素、视觉位置与 5% 字高、视频起始画面与 2 秒、语音提示和语速、Morse 节奏 | `check_*_label` 等纯函数 |
 | 报告 | 人类可读文本、JSON、自包含离线 HTML、SARIF 2.1.0 | `report_to_*`、CLI `inspect` |
+| 独立合规 HTML 报告导出 | 生成零外部请求、带严格 CSP 与全字段转义的单页中文 HTML（含 SHA-256、大小、格式、出现次数、Label 值、合规 issue、UTC 生成时间） | `report_to_compliance_html`、`reports_to_compliance_html`、`sha256_hex`、CLI `report --html` |
 | 目录批量扫描 | 递归扫描指定扩展名图片，输出 JSON 数组及可选 RFC 4180 转义 CSV；局部错误保留已扫描结果 | CLI `scan`、`reports_to_csv`、`scan_reports_to_json` |
 | 确定性演示数据 | 生成无标、单标、重复标识、含其他 JPEG 元数据及显式标识违规示例 | CLI `demo` |
 | 本地 Web Demo | 浏览器内检查、展示与写入，提供本地下载，不上传文件 | `web/` |
@@ -238,6 +239,7 @@ node tools/test_web.mjs
 
 ## 已知边界
 
+- **`report` HTML 导出边界。** `report <file...> --html <out.html>` 成功导出返回 0（不代表法律合规通过），I/O 或参数错误返回 2；禁止输出路径覆盖任一输入文件：解析期做词法路径规范化比对（拦截 `./a` 与 `a`、`dir/../a` 等别名），JS CLI 还通过规范化绝对路径、Windows 大小写归一、`stat` dev/inode 与 `realpath` 比对拦截硬链接/符号链接/大小写别名；native 端覆盖词法规范化路径别名（不解析符号链接/硬链接别名，属已知边界）。SHA-256 针对读取到的文件原始字节计算，生成时间取本机时钟 UTC 毫秒。报告内嵌 `default-src 'none'; style-src 'unsafe-inline'` CSP 且无脚本，禁用脚本/外部加载属有意设计。
 - **解析资源上限默认开启。** 默认阈值为：zlib 解压输出 16 MiB、单个 XMP 输入 8388608 个 UTF-16 code units、单包最多 1024 个 AIGC 值、XMP 标签嵌套/未闭合 AIGC 深度 64、容器 chunk/segment/GIF 块预算 65536，TIFF 仍保留更严的 SubIFD 深度 16 / 全局 IFD 4096（自定义 `ResourceLimits` 取更紧预算）。`inspect_bytes_with_limits` 超限时产出显式 Error 诊断，`zlib_decompress` 返回 `Err`，`xmp_label_values_with_limits` 返回 `Err`；为兼容既有返回类型，旧包装函数 `xmp_label_values` 在超限时返回空数组，安全敏感调用方应使用 `*_with_limits` / inspect 入口。嗅探对已知二进制 magic 一律优先于扩展名，但纯文本/未知字节配 `.tiff` 扩展名仍保留 TIFF 解析器回退以兼容既有调用契约。超限 XMP 载体在写入路径中会被拒绝（fail-closed），不会被当作无标签包原样复制；`xmp_has_label` 与 `xmp_label_values` 在超限时一致返回 `false`/`[]`。
 
 - **EXIF `UserComment` 只读不写。** JPEG 中可解析大小端 TIFF 和多种注释编码，但不实现 TIFF 结构重写；与 XMP 冲突时明确报 `UnsupportedWriteMode`，不会删除 EXIF 来“解决”冲突。

@@ -40,6 +40,8 @@ pub fn demo_files() -> Array[(String, Bytes)]
 
 pub fn detect_file_format(Bytes) -> String
 
+pub fn epoch_ms_to_iso8601(UInt64) -> String
+
 pub fn extract_tiff_xmp(Bytes) -> Result[Array[Bytes], String]
 
 pub fn has_error_severity(Array[Issue]) -> Bool
@@ -92,6 +94,8 @@ pub fn png_signature() -> Bytes
 
 pub fn render_human_report(FileReport) -> String
 
+pub fn report_to_compliance_html(FileReport, file_hash? : String, generated_at? : String, role? : Role) -> String
+
 pub fn report_to_html(FileReport) -> String
 
 pub fn report_to_json(FileReport, role? : Role, include_compliance? : Bool) -> String
@@ -100,11 +104,15 @@ pub fn report_to_json_value(FileReport, role? : Role, include_compliance? : Bool
 
 pub fn report_to_sarif(FileReport) -> String
 
+pub fn reports_to_compliance_html(Array[FileReport], hashes? : Array[String], generated_at? : String, role? : Role) -> String
+
 pub fn reports_to_csv(Array[FileReport]) -> String
 
 pub fn safety_capabilities() -> Array[String]
 
 pub fn scan_reports_to_json(Array[FileReport], role? : Role) -> String
+
+pub fn sha256_hex(Bytes) -> String
 
 pub fn sniff_container_format(Bytes) -> String
 
@@ -167,6 +175,7 @@ pub(all) enum CliCommand {
   Verify(CliVerify)
   Label(CliLabel)
   Scan(CliScan)
+  Report(CliReport)
   Demo(String)
   Help
   Version
@@ -193,6 +202,13 @@ pub(all) enum CliOutput {
   Json
   Sarif
   Html(String)
+}
+
+#derive(Eq)
+pub(all) struct CliReport {
+  files : Array[String]
+  output : String
+  role : Role
 }
 
 #derive(Eq)

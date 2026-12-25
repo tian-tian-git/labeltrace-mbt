@@ -268,12 +268,48 @@ async fn native_scan(command : @lib.CliScan) -> Int32 {
 }
 
 ///|
+async fn native_report(command : @lib.CliReport) -> Int32 {
+  let reports : Array[@lib.FileReport] = []
+  let hashes : Array[String] = []
+  for path in command.files {
+    match native_read(path) {
+      Err(error) => {
+        native_io_error("reading", path, error)
+        return 2
+      }
+      Ok(data) => {
+        hashes.push(@lib.sha256_hex(data))
+        reports.push(cli_inspect_file(path, data, command.role))
+      }
+    }
+  }
+  let generated_at = @lib.epoch_ms_to_iso8601(@env.now())
+  let html = @lib.reports_to_compliance_html(
+    reports,
+    hashes~,
+    generated_at~,
+    role=command.role,
+  )
+  match native_write(command.output, @utf8.encode(html)) {
+    Err(error) => {
+      native_io_error("writing", command.output, error)
+      2
+    }
+    Ok(_) => {
+      println("Compliance HTML report written to " + command.output)
+      0
+    }
+  }
+}
+
+///|
 async fn native_run(command : @lib.CliCommand) -> Int32 {
   match command {
     @lib.CliCommand::Inspect(command) => native_inspect(command)
     @lib.CliCommand::Verify(command) => native_verify(command)
     @lib.CliCommand::Label(command) => native_label(command)
     @lib.CliCommand::Scan(command) => native_scan(command)
+    @lib.CliCommand::Report(command) => native_report(command)
     @lib.CliCommand::Demo(directory) => native_demo(directory)
     @lib.CliCommand::Help => {
       println(@lib.cli_help())

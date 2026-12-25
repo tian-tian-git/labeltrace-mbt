@@ -326,12 +326,79 @@ fn js_scan(command : @lib.CliScan) -> Int32 {
 }
 
 ///|
+extern "js" fn node_paths_alias(a : String, b : String) -> Bool =
+  #| function(a, b) {
+  #|   const fs = require("node:fs");
+  #|   const path = require("node:path");
+  #|   const pa = path.resolve(a);
+  #|   const pb = path.resolve(b);
+  #|   const na = process.platform === "win32" ? pa.toLowerCase() : pa;
+  #|   const nb = process.platform === "win32" ? pb.toLowerCase() : pb;
+  #|   if (na === nb) return true;
+  #|   try {
+  #|     const sa = fs.statSync(pa);
+  #|     const sb = fs.statSync(pb);
+  #|     if (sa.dev === sb.dev && sa.ino === sb.ino) return true;
+  #|     const ra = fs.realpathSync(pa);
+  #|     const rb = fs.realpathSync(pb);
+  #|     return process.platform === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+  #|   } catch (_) {
+  #|     return false;
+  #|   }
+  #| }
+
+///|
+fn js_report(command : @lib.CliReport) -> Int32 {
+  for path in command.files {
+    if node_paths_alias(path, command.output) {
+      println(
+        "Refusing to overwrite an input file (path or file identity match): " +
+        command.output,
+      )
+      return 2
+    }
+  }
+  let reports : Array[@lib.FileReport] = []
+  let hashes : Array[String] = []
+  for path in command.files {
+    match js_read(path) {
+      Err(error) => {
+        js_io_error("reading", path, error)
+        return 2
+      }
+      Ok(data) => {
+        hashes.push(@lib.sha256_hex(data))
+        reports.push(cli_inspect_file(path, data, command.role))
+      }
+    }
+  }
+  let generated_at = @lib.epoch_ms_to_iso8601(@env.now())
+  let html = @lib.reports_to_compliance_html(
+    reports,
+    hashes~,
+    generated_at~,
+    role=command.role,
+  )
+  match js_write(command.output, @utf8.encode(html)) {
+    Err(error) => {
+      js_io_error("writing", command.output, error)
+      2
+    }
+    Ok(_) => {
+      println("Compliance HTML report written to " + command.output)
+      0
+    }
+  }
+}
+
+///|
 fn js_run(command : @lib.CliCommand) -> Int32 {
   match command {
     @lib.CliCommand::Inspect(command) => js_inspect(command)
     @lib.CliCommand::Verify(command) => js_verify(command)
     @lib.CliCommand::Label(command) => js_label(command)
     @lib.CliCommand::Scan(command) => js_scan(command)
+    @lib.CliCommand::Report(command) => js_report(command)
     @lib.CliCommand::Demo(directory) => js_demo(directory)
     @lib.CliCommand::Help => {
       println(@lib.cli_help())

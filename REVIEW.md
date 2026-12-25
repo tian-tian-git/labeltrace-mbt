@@ -125,3 +125,22 @@
 
 - 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（419/419，返回码 0）、`moon test --target wasm-gc`（419/419，返回码 0）、`moon check --target native cmd/main`（0 errors）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（76 assertions）。
 - 收口状态：Critical = 0，Important = 0。未改动任何既有测试断言；无任何删除/剥离/隐匿 AIGC 标识 API。
+
+## 0.1.6 — 独立 HTML 合规报告导出（2026-12-25）
+
+### 独立评审输入
+
+- 基线：419/419（JS 与 wasm-gc）。独立只读评审代理审查 `sha256.mbt`、`html_report.mbt`、`cli.mbt`、`cmd/main/*` 与测试，并用 Node `vm` 对照 `crypto`/`Date` 及实际 CLI 复现问题。初次结论：Critical 0，Important 1，Minor 3。
+
+### 初次发现与处置
+
+- Important 1（`./victim` vs `victim` 等路径别名可绕过字符串全等检查覆盖输入文件，实测覆盖成功，与 help 中 `never overwrites inputs` 冲突）：已修复。解析期用 `cli_canonical_path_string`/`cli_paths_lexically_equal` 规范化 `.`/`..`/重复斜杠/正反斜杠别名（白盒单测覆盖）；JS CLI 新增 `node_paths_alias`（`path.resolve` 规范化、Windows 大小写归一、`statSync` dev/inode 实体比对、`realpathSync` 比对）在写前拒绝并返回退出码 2；native 由解析期词法规范化覆盖（符号链接/硬链接别名不解析已在 README 已知边界明示）。help 文案改为准确表述 `rejects input path aliases`。实测 `./.../a/../` 别名与硬链接别名均退出 2 且原文件 SHA-256 不变。
+- Minor 1（`epoch_ms_to_iso8601` 文档未注明 UInt64 非负范围，年份 >=10000 缺 `+` 前缀）：已注明非负 epoch 毫秒，年份 >9999 输出 `+` 六位补零扩展年，补 `253402300800000UL` -> `+010000-01-01T00:00:00.000Z` 测试。
+- Minor 2（合规 Issue 表只含 Error 与折叠项，与上方警告计数口径易误读）：摘要标签改为“文件报告错误/警告诊断数”，并新增“载体原始诊断”与“文件原始诊断明细”完整列出含 Warning 的原始诊断（全部 HTML 转义），补 Warning 明细断言。
+- Minor 3（SHA-256 全量复制 `Bytes` 到 `Array[Byte]` 内存放大）：重构为 `sha256_compress` 直接按 64 字节块流式读取输入，仅分配最多 128 字节填充尾（O(1) 额外内存）。用 Node `crypto` 对 16 种随机长度（0/55/56/57/63/64/65/119/120/127/128/129/1000/65536/100000 等）交叉验证全部一致。
+
+### 复验证据
+
+- 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（428/428，返回码 0）、`moon test --target wasm-gc`（428/428，返回码 0）、`moon check --target native cmd/main`（0 errors；本机无 C 编译器未做 native 链接运行）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（76 assertions）。
+- CLI 端到端烟测（Node 直接运行编译产物）：导出成功 rc=0，HTML 内 SHA-256 与 `node:crypto` 完全一致；输入路径别名与硬链接别名拒绝 rc=2 且原文件哈希不变；参数错误/缺文件返回 2。
+- 收口状态：Critical = 0，Important = 0。未改动任何既有测试断言；无任何删除/剥离/隐匿 AIGC 标识 API。

@@ -2853,27 +2853,27 @@ function _M0FPC28encoding4utf814decode_2einner(bytes, ignore_bom) {
     return new _M0DTPC16result6ResultGsRPC28encoding4utf89MalformedE3Err(new _M0DTPC15error5Error60moonbitlang_2fcore_2fencoding_2futf8_2eMalformed_2eMalformed(_M0FPC28encoding4utf825strict__malformed__suffix(bytes$2)));
   }
 }
-function _M0IP217tian_2dtian_2dgit16labeltrace_2dmbt5IssuePB2Eq5equal(_x_1652, _x_1653) {
-  return _M0IP217tian_2dtian_2dgit16labeltrace_2dmbt8SeverityPB2Eq5equal(_x_1652.severity, _x_1653.severity) && _x_1652.clause === _x_1653.clause && _x_1652.message === _x_1653.message && _x_1652.location === _x_1653.location;
+function _M0IP217tian_2dtian_2dgit16labeltrace_2dmbt5IssuePB2Eq5equal(_x_1789, _x_1790) {
+  return _M0IP217tian_2dtian_2dgit16labeltrace_2dmbt8SeverityPB2Eq5equal(_x_1789.severity, _x_1790.severity) && _x_1789.clause === _x_1790.clause && _x_1789.message === _x_1790.message && _x_1789.location === _x_1790.location;
 }
-function _M0IP217tian_2dtian_2dgit16labeltrace_2dmbt8SeverityPB2Eq5equal(_x_1632, _x_1633) {
-  switch (_x_1632) {
+function _M0IP217tian_2dtian_2dgit16labeltrace_2dmbt8SeverityPB2Eq5equal(_x_1765, _x_1766) {
+  switch (_x_1765) {
     case 0: {
-      if (_x_1633 === 0) {
+      if (_x_1766 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_1633 === 1) {
+      if (_x_1766 === 1) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_1633 === 2) {
+      if (_x_1766 === 2) {
         return true;
       } else {
         return false;

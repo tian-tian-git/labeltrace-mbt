@@ -36,6 +36,15 @@ pub(all) struct CliLabel {
 }
 
 ///|
+/// Parsed arguments for the standalone compliance HTML `report` command.
+#derive(Eq)
+pub(all) struct CliReport {
+  files : Array[String]
+  output : String
+  role : Role
+}
+
+///|
 /// Parsed arguments for `scan`.
 #derive(Eq)
 pub(all) struct CliScan {
@@ -52,6 +61,7 @@ pub(all) enum CliCommand {
   Verify(CliVerify)
   Label(CliLabel)
   Scan(CliScan)
+  Report(CliReport)
   Demo(String)
   Help
   Version
@@ -68,6 +78,7 @@ pub fn cli_help() -> String {
   "  labeltrace verify <file> [--role producer|propagator]\n" +
   "  labeltrace label <input> <output> --producer <CODE> --produce-id <ID> [--label 1|2|3] [--propagator <CODE>] [--propagate-id <ID>] [--dedupe]\n" +
   "  labeltrace scan <directory> [--csv <out.csv>] [--role producer|propagator]\n" +
+  "  labeltrace report <file...> --html <out.html> [--role producer|propagator]\n" +
   "  labeltrace demo <directory>\n" +
   "  labeltrace help | version\n\n" +
   "inspect: print human-readable, JSON, or SARIF reports; --html writes a file.\n" +
@@ -77,6 +88,8 @@ pub fn cli_help() -> String {
   "scan: recursively inspect PNG/JPEG/WebP/GIF/TIFF files and print a JSON array;\n" +
   "      --csv writes a summary CSV with relative paths and escaped fields.\n" +
   "      Local subtree/file errors appear as ERROR rows; unreadable root or CSV write failure exits 2.\n" +
+  "report: write a standalone self-contained Chinese compliance HTML report with SHA-256,\n" +
+  "        Label values, compliance issues, and UTC generation time; never overwrites inputs.\n" +
   "demo: create clean, labelled, duplicate, JPEG-metadata, and explicit-label examples.\n\n" +
   "Defaults: --label 1; propagator and propagate ID default to the producer values.\n" +
   "Only producer and produce ID are required for label. Files are processed locally.\n"
@@ -85,7 +98,7 @@ pub fn cli_help() -> String {
 ///|
 /// Returns the CLI version string.
 pub fn cli_version() -> String {
-  "LabelTrace MBT 0.1.5"
+  "LabelTrace MBT 0.1.6"
 }
 
 ///|
@@ -347,6 +360,123 @@ fn parse_scan(args : Array[String]) -> Result[CliCommand, String] {
 }
 
 ///|
+fn cli_canonical_path_string(path : String) -> String {
+  let normalized = StringBuilder(capacity=path.length())
+  for c in path {
+    if c.to_int() == 92 {
+      normalized.write_char('/')
+    } else {
+      normalized.write_char(c)
+    }
+  }
+  let text = normalized.to_string()
+  let parts : Array[String] = []
+  let mut start = 0
+  let mut i = 0
+  while i <= text.length() {
+    if i == text.length() || text.unsafe_get(i) == '/' {
+      let seg = text.substring(start~, end=i)
+      if seg.is_empty() || seg == "." {
+        ()
+      } else if seg == ".." {
+        if parts.length() > 0 && parts[parts.length() - 1] != ".." {
+          ignore(parts.pop())
+        } else if !text.has_prefix("/") {
+          parts.push(seg)
+        }
+      } else {
+        parts.push(seg)
+      }
+      start = i + 1
+    }
+    i += 1
+  }
+  let out = StringBuilder(capacity=text.length())
+  if text.has_prefix("/") {
+    out.write_char('/')
+  }
+  for index in 0..<parts.length() {
+    if index > 0 {
+      out.write_char('/')
+    }
+    out.write_string(parts[index])
+  }
+  let result = out.to_string()
+  if result.is_empty() {
+    "."
+  } else {
+    result
+  }
+}
+
+///|
+fn cli_paths_lexically_equal(a : String, b : String) -> Bool {
+  cli_canonical_path_string(a) == cli_canonical_path_string(b)
+}
+
+///|
+fn parse_report(args : Array[String]) -> Result[CliCommand, String] {
+  let files : Array[String] = []
+  let mut output : String? = None
+  let mut role = Producer
+  let mut index = 0
+  while index < args.length() {
+    match args[index] {
+      "--html" => {
+        if output is Some(_) {
+          return Err("Only one --html option may be supplied to report.")
+        }
+        let path = match cli_option_value(args, index, "--html") {
+          Err(message) => return Err(message)
+          Ok(value) => value
+        }
+        if path.is_empty() {
+          return Err("The --html output path must not be empty.")
+        }
+        output = Some(path)
+        index += 2
+      }
+      "--role" => {
+        let value = match cli_option_value(args, index, "--role") {
+          Err(message) => return Err(message)
+          Ok(value) => value
+        }
+        match cli_parse_role(value) {
+          Err(message) => return Err(message)
+          Ok(value) => role = value
+        }
+        index += 2
+      }
+      option if option.has_prefix("-") =>
+        return Err("Unknown report option: " + option)
+      file => {
+        files.push(file)
+        index += 1
+      }
+    }
+  }
+  if files.is_empty() {
+    return Err("report requires at least one input file.")
+  }
+  let target = match output {
+    Some(path) => path
+    None =>
+      return Err(
+        "report requires --html <out.html> to specify the output path.",
+      )
+  }
+  for file in files {
+    if cli_paths_lexically_equal(file, target) {
+      return Err(
+        "The report output path must differ from every input file path: " +
+        target,
+      )
+    }
+  }
+  Ok(Report({ files, output: target, role, }))
+}
+
+///|
 /// Parses command-line arguments after the executable name.
 ///
 /// Every syntax or option error is returned as `Err`; malformed user input never
@@ -372,6 +502,7 @@ pub fn parse_cli(args : Array[String]) -> Result[CliCommand, String] {
     "verify" => parse_verify(args[1:].to_owned())
     "label" => parse_label(args[1:].to_owned())
     "scan" => parse_scan(args[1:].to_owned())
+    "report" => parse_report(args[1:].to_owned())
     "demo" =>
       if args.length() == 2 && !args[1].is_empty() {
         Ok(Demo(args[1]))
