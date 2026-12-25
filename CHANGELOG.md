@@ -2,6 +2,19 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.5] - 2026-12-25
+
+### 新增
+
+- 新增 `ResourceLimits`（`new`/`default`/`validate`）与默认阈值常量、`sniff_container_format`、`inspect_bytes_with_limits`、`xmp_label_values_with_limits`。
+- `zlib_decompress` 新增 `max_output~`（默认 16 MiB），在存储块与 Huffman literal/回引写入前检查预算，超限立即返回 `Err`；`parse_png` 新增 `max_chunks~`。
+- 各容器检查器（`inspect_png/jpeg/webp/gif/tiff_occurrences`）新增可选 `limits~` 参数，XMP 解析 `xmp_scan` 限制输入长度、值数量、标签嵌套深度及未闭合 `TC260:AIGC` 失败搜索次数；`update_xmp_label` 对超限 XMP 返回 `Err`。
+
+### 安全与边界
+
+- 容器路由改为已知二进制 magic 优先：例如 PNG 字节即使名为 `.tiff` 也按 PNG 检查；`.tif`/`.tiff` 扩展名仅在非已知二进制 magic 时作为 TIFF 回退（保留既有测试契约）。
+- 超限不 panic、不死循环：inspect 报告写入显式 Error issue；为保持既有签名兼容，旧 `xmp_label_values` 在超限时返回空数组（已在 README 已知边界明示）。版本同步到 0.1.5。
+
 ## [0.1.4] - 2026-12-25
 
 ### 新增

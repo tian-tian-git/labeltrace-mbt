@@ -4,7 +4,7 @@
 
 LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实践指南，提供纯函数库、命令行工具和本地离线浏览器 Demo。文件在本地处理，不需要上传；核心代码不依赖第三方 MoonBit 包。
 
-当前版本：**0.1.4** · 许可证：**Apache-2.0**
+当前版本：**0.1.5** · 许可证：**Apache-2.0**
 
 ## English summary
 
@@ -37,7 +37,8 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | TIFF/DNG XMP 读取 | 支持 II/MM 字节序、IFD0/链接 IFD/SubIFD/ExifIFD 有界防环遍历及 tag 700 `BYTE` 提取 | `extract_tiff_xmp`、`inspect_tiff_occurrences` |
 | XMP 写入与规范更新 | 向 PNG、JPEG、WebP 及含图像块的 GIF 添加或最小更新一份 TC260 XMP，并在写后重读检查 | `write_xmp_label`、`write_gif_xmp`、CLI `label` |
 | 显式重复合并 | 只有指定 `--dedupe` 或 `dedupe=true` 才合并重复 AIGC 副本，并报告合并行为 | CLI `label --dedupe` |
-| PNG 压缩 XMP 读取 | 纯 MoonBit zlib/DEFLATE 解压，支持未压缩和压缩的 XMP iTXt 读取 | `zlib_decompress`、PNG 检查器 |
+| PNG 压缩 XMP 读取 | 纯 MoonBit zlib/DEFLATE 解压，支持未压缩和压缩的 XMP iTXt 读取；解压输出默认上限 16 MiB 且可调 | `zlib_decompress`（`max_output~`）、PNG 检查器 |
+| Magic 嗅探与资源上限 | 统一按 magic bytes 识别二进制容器；XMP 输入大小/值数/嵌套深度、解压输出、容器块数与 IFD 深度预算均可配置，超限返回结构化错误 | `sniff_container_format`、`inspect_bytes_with_limits`、`ResourceLimits`、`xmp_label_values_with_limits` |
 | EXIF 辅助解析 | JPEG APP1 中大小端 TIFF、IFD0/ExifIFD、ASCII/UTF-16/原始 UTF-8 `UserComment` | `parse_exif_user_comments` |
 | 显式标识静态规则 | 文本/角标要素、视觉位置与 5% 字高、视频起始画面与 2 秒、语音提示和语速、Morse 节奏 | `check_*_label` 等纯函数 |
 | 报告 | 人类可读文本、JSON、自包含离线 HTML、SARIF 2.1.0 | `report_to_*`、CLI `inspect` |
@@ -55,7 +56,7 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | JPEG | APP1 XMP；EXIF `UserComment`；COM AIGC JSON；其他 APPn 明文候选 | 支持 APP1 XMP；保留 SOS 后熵编码数据 | 支持可安全识别的重复 XMP、纯 AIGC COM/APPn 副本 | EXIF 只读；混合内容的 COM/APPn 不做危险拆分；APP1 超过段长限制会报错 |
 | WebP | RIFF `XMP ` chunk（FourCC 含尾部空格） | 支持；保留非 XMP chunk，处理奇数字节填充和 RIFF 长度 | 支持合并不同 XMP chunk 中的重复 AIGC 值 | 不做 WebP 图像重编码 |
 | GIF | GIF87a/GIF89a 的 XMP Application Extension 与子块拼接（含普通子块终止和 legacy magic trailer） | 支持向含 `0x2C` 图像块的 GIF 写入/就地更新 `XMP DataXMP`，最多 255 字节分块 | 支持跨 XMP 扩展合并 AIGC 值并保留非 AIGC XML | 无图像描述符的 header-only GIF 返回 `UnsupportedWriteMode`；trailer 后尾随字节、坏子块或无法安全剥离的 XML 拒绝写入 |
-| TIFF/DNG | 经典 TIFF（magic 42）II/MM 字节序 IFD0、链接 IFD、SubIFD、ExifIFD 中的 tag 700 `BYTE` XMP | **不支持，只读** | 不适用 | 支持扩展名或 magic 路由；不支持 BigTIFF（magic 43）结构；写入返回 `UnsupportedWriteMode` |
+| TIFF/DNG | 经典 TIFF（magic 42）II/MM 字节序 IFD0、链接 IFD、SubIFD、ExifIFD 中的 tag 700 `BYTE` XMP | **不支持，只读** | 不适用 | magic 优先路由（`.tif`/`.tiff` 扩展名仅在无已知二进制图片 magic 时回退）；不支持 BigTIFF（magic 43）结构；写入返回 `UnsupportedWriteMode` |
 | UTF-8 文本 | 选定 XMP 文本，或单个内层/外层 AIGC JSON 文档 | **不支持，只读** | 不适用 | 不是任意文本或通用 XML 处理器 |
 | HEIF/HEIC | **不支持** | **不支持** | 不适用 | 不声称解析 HEIF 容器或其中的 EXIF/XMP |
 
@@ -236,6 +237,8 @@ node tools/test_web.mjs
 4. **辅助检查不等于认证。** 报告只反映本工具对已识别载体和已编码规则的检查结果，不构成执法、监管、平台验收或法律合规认证。实际义务应由责任主体结合完整法规、标准和具体场景判断。
 
 ## 已知边界
+
+- **解析资源上限默认开启。** 默认阈值为：zlib 解压输出 16 MiB、单个 XMP 输入 8388608 个 UTF-16 code units、单包最多 1024 个 AIGC 值、XMP 标签嵌套/未闭合 AIGC 深度 64、容器 chunk/segment/GIF 块预算 65536，TIFF 仍保留更严的 SubIFD 深度 16 / 全局 IFD 4096（自定义 `ResourceLimits` 取更紧预算）。`inspect_bytes_with_limits` 超限时产出显式 Error 诊断，`zlib_decompress` 返回 `Err`，`xmp_label_values_with_limits` 返回 `Err`；为兼容既有返回类型，旧包装函数 `xmp_label_values` 在超限时返回空数组，安全敏感调用方应使用 `*_with_limits` / inspect 入口。嗅探对已知二进制 magic 一律优先于扩展名，但纯文本/未知字节配 `.tiff` 扩展名仍保留 TIFF 解析器回退以兼容既有调用契约。超限 XMP 载体在写入路径中会被拒绝（fail-closed），不会被当作无标签包原样复制；`xmp_has_label` 与 `xmp_label_values` 在超限时一致返回 `false`/`[]`。
 
 - **EXIF `UserComment` 只读不写。** JPEG 中可解析大小端 TIFF 和多种注释编码，但不实现 TIFF 结构重写；与 XMP 冲突时明确报 `UnsupportedWriteMode`，不会删除 EXIF 来“解决”冲突。
 - **GIF 写入限含图像块的标准容器。** 支持 GIF87a/GIF89a 中 XMP Application Extension 写入和显式 dedupe；为保证输出是实际图片容器，无 `0x2C` 图像描述符的 header-only GIF 返回 `UnsupportedWriteMode`，trailer 后存在尾随字节时返回格式错误。显式 dedupe 合并多份冲突 XMP 时，后续含重复 AIGC 的扩展会剥离 AIGC 值但保留非 AIGC XML（物理 XMP 扩展数可大于 1，而 AIGC 标识恰好 1 份）；单纯重复写入同一已带标 GIF 就地更新，始终只有 1 个 `XMP DataXMP` 扩展。

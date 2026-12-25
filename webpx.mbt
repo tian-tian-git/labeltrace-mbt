@@ -61,7 +61,10 @@ fn webp_is_riff_header(data : Bytes) -> Bool {
 }
 
 ///|
-fn webp_scan(data : Bytes) -> (Array[WebpChunk], Array[Issue], Bool) {
+fn webp_scan(
+  data : Bytes,
+  max_chunks~ : Int32 = 65536,
+) -> (Array[WebpChunk], Array[Issue], Bool) {
   let chunks : Array[WebpChunk] = []
   let issues : Array[Issue] = []
   if data.length() < 12 || !webp_is_riff_header(data) {
@@ -114,6 +117,20 @@ fn webp_scan(data : Bytes) -> (Array[WebpChunk], Array[Issue], Bool) {
   let mut offset = 12
   let mut valid = true
   while offset < declared_end {
+    if chunks.length() >= max_chunks {
+      issues.push(
+        webp_issue(
+          Error,
+          "LabelTrace resource limits",
+          "WebP chunk count exceeds configured limit of " +
+          max_chunks.to_string() +
+          ".",
+          "WebP chunk",
+        ),
+      )
+      valid = false
+      break
+    }
     if offset + 8 > declared_end {
       issues.push(
         webp_issue(
@@ -215,8 +232,12 @@ fn webp_occurrence(
 pub fn inspect_webp_occurrences(
   data : Bytes,
   role : Role,
+  limits~ : ResourceLimits = ResourceLimits::default(),
 ) -> (Array[LabelOccurrence], Array[Issue]) {
-  let (chunks, issues, _) = webp_scan(data)
+  let (chunks, issues, _) = webp_scan(
+    data,
+    max_chunks=limits.max_container_items,
+  )
   let occurrences : Array[LabelOccurrence] = []
   for chunk in chunks {
     if chunk.is_xmp {
@@ -230,21 +251,31 @@ pub fn inspect_webp_occurrences(
               "WebP XMP chunk at byte " + chunk.offset.to_string(),
             ),
           )
-        Ok(xml) => {
-          let values = xmp_label_values(xml)
-          for index in 0..<values.length() {
-            occurrences.push(
-              webp_occurrence(
-                values[index],
-                "WebP XMP chunk at byte " +
-                chunk.offset.to_string() +
-                ", TC260 value " +
-                (index + 1).to_string(),
-                role,
-              ),
-            )
+        Ok(xml) =>
+          match xmp_values_for_limits(xml, limits) {
+            Err(message) =>
+              issues.push(
+                webp_issue(
+                  Error,
+                  "LabelTrace resource limits",
+                  message,
+                  "WebP XMP chunk at byte " + chunk.offset.to_string(),
+                ),
+              )
+            Ok(values) =>
+              for index in 0..<values.length() {
+                occurrences.push(
+                  webp_occurrence(
+                    values[index],
+                    "WebP XMP chunk at byte " +
+                    chunk.offset.to_string() +
+                    ", TC260 value " +
+                    (index + 1).to_string(),
+                    role,
+                  ),
+                )
+              }
           }
-        }
       }
     }
   }
@@ -409,10 +440,16 @@ fn webp_without_aigc_values(xml : String) -> Result[String, String] {
         }
     }
   }
-  if xmp_label_values(result).is_empty() {
-    Ok(result)
-  } else {
-    Err("Could not deduplicate every TC260:AIGC value in a later XMP chunk.")
+  match xmp_values_for_limits(result, ResourceLimits::default()) {
+    Ok(remaining) =>
+      if remaining.is_empty() {
+        Ok(result)
+      } else {
+        Err(
+          "Could not deduplicate every TC260:AIGC value in a later XMP chunk.",
+        )
+      }
+    Err(message) => Err(message)
   }
 }
 
@@ -442,15 +479,19 @@ pub fn write_webp_xmp(
     if chunk.is_xmp {
       match webp_decode_xml(chunk.data) {
         Err(message) => return Err(message)
-        Ok(xml) => {
-          let count = xmp_label_values(xml).length()
-          xml_values.push(xml)
-          labels_per_chunk.push(count)
-          total += count
-          if target < 0 && count > 0 {
-            target = xml_values.length() - 1
+        Ok(xml) =>
+          match xmp_values_for_limits(xml, ResourceLimits::default()) {
+            Err(message) => return Err(message)
+            Ok(values) => {
+              let count = values.length()
+              xml_values.push(xml)
+              labels_per_chunk.push(count)
+              total += count
+              if target < 0 && count > 0 {
+                target = xml_values.length() - 1
+              }
+            }
           }
-        }
       }
     }
   }

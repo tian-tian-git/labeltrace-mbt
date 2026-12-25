@@ -39,7 +39,7 @@ fn jpeg_has_no_length(marker : Int32) -> Bool {
 }
 
 ///|
-fn scan_jpeg(data : Bytes) -> JpegScan {
+fn scan_jpeg(data : Bytes, max_segments~ : Int32 = 65536) -> JpegScan {
   let segments : Array[JpegSegment] = []
   if data.length() < 2 || data[0] != b'\xff' || data[1] != b'\xd8' {
     return {
@@ -86,6 +86,17 @@ fn scan_jpeg(data : Bytes) -> JpegScan {
       }
     }
     pos = marker_pos + 1
+    if segments.length() >= max_segments {
+      return {
+        segments,
+        tail_start: start,
+        error: Some(
+          "JPEG marker segment count exceeds configured limit of " +
+          max_segments.to_string() +
+          ".",
+        ),
+      }
+    }
     if jpeg_has_no_length(marker) {
       segments.push({
         marker,
@@ -527,14 +538,19 @@ fn inspect_jpeg_segments(
   data : Bytes,
   scan : JpegScan,
   role : Role,
+  limits~ : ResourceLimits = ResourceLimits::default(),
 ) -> (Array[LabelOccurrence], Array[Issue]) {
   let occurrences : Array[LabelOccurrence] = []
   let issues : Array[Issue] = []
   match scan.error {
-    Some(message) =>
-      issues.push(
-        jpeg_issue(Error, "ISO/IEC 10918-1", message, "JPEG marker stream"),
-      )
+    Some(message) => {
+      let clause = if message.contains("exceeds configured limit") {
+        "LabelTrace resource limits"
+      } else {
+        "ISO/IEC 10918-1"
+      }
+      issues.push(jpeg_issue(Error, clause, message, "JPEG marker stream"))
+    }
     None => ()
   }
   for segment in scan.segments {
@@ -547,19 +563,29 @@ fn inspect_jpeg_segments(
           issues.push(
             jpeg_issue(Error, "TC260-PG-20259A 6.b", message, location),
           )
-        Ok(xml) => {
-          let values = xmp_label_values(xml)
-          for index in 0..<values.length() {
-            occurrences.push(
-              jpeg_occurrence(
-                Profile::Tc260Xmp,
-                location + ", XMP value " + (index + 1).to_string(),
-                values[index],
-                role,
-              ),
-            )
+        Ok(xml) =>
+          match xmp_values_for_limits(xml, limits) {
+            Err(message) =>
+              issues.push(
+                jpeg_issue(
+                  Error,
+                  "LabelTrace resource limits",
+                  message,
+                  location,
+                ),
+              )
+            Ok(values) =>
+              for index in 0..<values.length() {
+                occurrences.push(
+                  jpeg_occurrence(
+                    Profile::Tc260Xmp,
+                    location + ", XMP value " + (index + 1).to_string(),
+                    values[index],
+                    role,
+                  ),
+                )
+              }
           }
-        }
       }
     } else if segment.marker == 0xe1 &&
       jpeg_payload_has_prefix(data, segment, jpeg_exif_identifier) {
@@ -651,8 +677,14 @@ fn inspect_jpeg_segments(
 pub fn inspect_jpeg_occurrences(
   data : Bytes,
   role : Role,
+  limits~ : ResourceLimits = ResourceLimits::default(),
 ) -> (Array[LabelOccurrence], Array[Issue]) {
-  inspect_jpeg_segments(data, scan_jpeg(data), role)
+  inspect_jpeg_segments(
+    data,
+    scan_jpeg(data, max_segments=limits.max_container_items),
+    role,
+    limits~,
+  )
 }
 
 ///|
@@ -843,6 +875,15 @@ pub fn write_jpeg_xmp(
     let segment = scan.segments[index]
     if segment.marker == 0xe1 &&
       jpeg_payload_has_prefix(data, segment, jpeg_xmp_identifier) {
+      let xml_start = segment.payload_start + jpeg_xmp_identifier.length()
+      match jpeg_decode_utf8(data, xml_start, segment.payload_end) {
+        Err(message) => return Err(message)
+        Ok(xml) =>
+          match xmp_values_for_limits(xml, ResourceLimits::default()) {
+            Err(message) => return Err(message)
+            Ok(_) => ()
+          }
+      }
       if first_xmp is None {
         first_xmp = Some(index)
       }
@@ -1029,7 +1070,11 @@ pub fn write_jpeg_xmp(
     )
   }
   for issue in final_issues {
-    if issue.severity is Error && issue.clause == "ISO/IEC 10918-1" {
+    if issue.severity is Error &&
+      (
+        issue.clause == "ISO/IEC 10918-1" ||
+        issue.clause == "LabelTrace resource limits"
+      ) {
       return Err("Write verification failed: " + issue.message)
     }
   }

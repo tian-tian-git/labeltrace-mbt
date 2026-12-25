@@ -121,7 +121,10 @@ pub fn build_png(chunks : Array[(String, Bytes)]) -> Bytes {
 /// Every chunk CRC is verified independently and reported through `crc_valid`;
 /// a bad CRC does not discard the chunk. `IEND` must be empty and must be the
 /// final chunk, with no trailing bytes. Structural failures return `Err`.
-pub fn parse_png(data : Bytes) -> Result[Array[PngChunk], String] {
+pub fn parse_png(
+  data : Bytes,
+  max_chunks~ : Int32 = 65536,
+) -> Result[Array[PngChunk], String] {
   if data.length() < png_signature().length() || data[:8] != png_signature()[:] {
     return Err("Invalid or truncated PNG signature.")
   }
@@ -129,6 +132,13 @@ pub fn parse_png(data : Bytes) -> Result[Array[PngChunk], String] {
   let mut offset = 8
   let mut found_iend = false
   while offset < data.length() {
+    if chunks.length() >= max_chunks {
+      return Err(
+        "PNG chunk count exceeds configured limit of " +
+        max_chunks.to_string() +
+        ".",
+      )
+    }
     if data.length() - offset < 12 {
       return Err(
         "Truncated PNG chunk header at offset " + offset.to_string() + ".",
@@ -316,13 +326,19 @@ fn png_compressed_failure(
 pub fn inspect_png_occurrences(
   data : Bytes,
   role : Role,
+  limits~ : ResourceLimits = ResourceLimits::default(),
 ) -> (Array[LabelOccurrence], Array[Issue]) {
   let occurrences : Array[LabelOccurrence] = []
   let issues : Array[Issue] = []
-  let chunks = match parse_png(data) {
+  let chunks = match parse_png(data, max_chunks=limits.max_container_items) {
     Ok(chunks) => chunks
     Err(message) => {
-      issues.push(png_issue(Error, "PNG specification", message, "PNG"))
+      let clause = if message.contains("exceeds configured limit") {
+        "LabelTrace resource limits"
+      } else {
+        "PNG specification"
+      }
+      issues.push(png_issue(Error, clause, message, "PNG"))
       return (occurrences, issues)
     }
   }
@@ -402,7 +418,8 @@ pub fn inspect_png_occurrences(
             continue
           }
           let decoded = if itxt.compression_flag == 1 {
-            match zlib_decompress(itxt.text) {
+            match
+              zlib_decompress(itxt.text, max_output=limits.max_inflate_output) {
               Ok(bytes) => bytes
               Err(message) => {
                 occurrences.push(
@@ -428,16 +445,28 @@ pub fn inspect_png_occurrences(
               if !xml.contains(tc260_namespace) {
                 continue
               }
-              for value in xmp_label_values(xml) {
-                occurrences.push(
-                  png_occurrence(
-                    Tc260Xmp,
-                    location,
-                    value,
-                    role,
-                    itxt.compression_flag == 1,
-                  ),
-                )
+              match xmp_values_for_limits(xml, limits) {
+                Err(message) =>
+                  issues.push(
+                    png_issue(
+                      Error,
+                      "LabelTrace resource limits",
+                      message,
+                      location,
+                    ),
+                  )
+                Ok(values) =>
+                  for value in values {
+                    occurrences.push(
+                      png_occurrence(
+                        Tc260Xmp,
+                        location,
+                        value,
+                        role,
+                        itxt.compression_flag == 1,
+                      ),
+                    )
+                  }
               }
             }
           }
@@ -492,15 +521,19 @@ fn png_read_xmp_carrier(
       match png_utf8(decoded) {
         Err(message) => Err(message)
         Ok(xml) =>
-          Ok(
-            Some({
-              chunk_index,
-              compressed: itxt.compression_flag == 1,
-              xml,
-              values: xmp_label_values(xml),
-              text_start: itxt.text_start,
-            }),
-          )
+          match xmp_values_for_limits(xml, ResourceLimits::default()) {
+            Err(message) => Err(message)
+            Ok(values) =>
+              Ok(
+                Some({
+                  chunk_index,
+                  compressed: itxt.compression_flag == 1,
+                  xml,
+                  values,
+                  text_start: itxt.text_start,
+                }),
+              )
+          }
       }
     }
   }
@@ -856,7 +889,10 @@ pub fn write_png_xmp(
   }
   for issue in final_issues {
     if issue.severity is Error &&
-      issue.message.contains("Cannot decompress XMP") {
+      (
+        issue.message.contains("Cannot decompress XMP") ||
+        issue.clause == "LabelTrace resource limits"
+      ) {
       return Err("PNG write safety check failed: " + issue.message)
     }
   }

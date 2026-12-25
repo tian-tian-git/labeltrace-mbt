@@ -147,6 +147,7 @@ fn gif_read_extension(
   extension_offset : Int32,
   role : Role,
   occurrences : Array[LabelOccurrence],
+  limits : ResourceLimits,
 ) -> Unit {
   if reader.pos >= reader.data.length() {
     reader.fail("Truncated GIF extension label.")
@@ -185,21 +186,30 @@ fn gif_read_extension(
               location: "GIF XMP extension at byte " +
               extension_offset.to_string(),
             })
-          Ok(xml) => {
-            let values = xmp_label_values(xml)
-            for index in 0..<values.length() {
-              occurrences.push(
-                gif_occurrence(
-                  values[index],
-                  "GIF XMP extension at byte " +
-                  extension_offset.to_string() +
-                  ", TC260 value " +
-                  (index + 1).to_string(),
-                  role,
-                ),
-              )
+          Ok(xml) =>
+            match xmp_values_for_limits(xml, limits) {
+              Err(message) =>
+                reader.issues.push({
+                  severity: Error,
+                  clause: "LabelTrace resource limits",
+                  message,
+                  location: "GIF XMP extension at byte " +
+                  extension_offset.to_string(),
+                })
+              Ok(values) =>
+                for index in 0..<values.length() {
+                  occurrences.push(
+                    gif_occurrence(
+                      values[index],
+                      "GIF XMP extension at byte " +
+                      extension_offset.to_string() +
+                      ", TC260 value " +
+                      (index + 1).to_string(),
+                      role,
+                    ),
+                  )
+                }
             }
-          }
         }
     }
   } else {
@@ -240,6 +250,7 @@ fn gif_read_image(reader : GifReader) -> Unit {
 pub fn inspect_gif_occurrences(
   data : Bytes,
   role : Role,
+  limits~ : ResourceLimits = ResourceLimits::default(),
 ) -> (Array[LabelOccurrence], Array[Issue]) {
   let occurrences : Array[LabelOccurrence] = []
   let reader = GifReader::{ data, pos: 0, failed: false, issues: [], }
@@ -263,7 +274,17 @@ pub fn inspect_gif_occurrences(
     reader.pos += table_size
   }
   let mut terminated = false
+  let mut block_count = 0
   while reader.pos < data.length() {
+    if block_count >= limits.max_container_items {
+      reader.fail(
+        "GIF block count exceeds configured limit of " +
+        limits.max_container_items.to_string() +
+        ".",
+      )
+      break
+    }
+    block_count += 1
     let block_offset = reader.pos
     let introducer = reader.data[reader.pos]
     reader.pos += 1
@@ -272,7 +293,8 @@ pub fn inspect_gif_occurrences(
         terminated = true
         break
       }
-      b'\x21' => gif_read_extension(reader, block_offset, role, occurrences)
+      b'\x21' =>
+        gif_read_extension(reader, block_offset, role, occurrences, limits)
       b'\x2c' => gif_read_image(reader)
       _ =>
         reader.fail(
@@ -372,7 +394,13 @@ fn gif_write_scan(data : Bytes) -> Result[(Bytes, Array[GifWriteItem]), String] 
         break
       }
       b'\x21' => {
-        gif_read_extension(reader, block_offset, Producer, scratch)
+        gif_read_extension(
+          reader,
+          block_offset,
+          Producer,
+          scratch,
+          ResourceLimits::default(),
+        )
         if reader.failed || reader.issues.length() > 0 {
           if reader.issues.length() > 0 {
             return Err(reader.issues[0].message)

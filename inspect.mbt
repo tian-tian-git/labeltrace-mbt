@@ -72,41 +72,6 @@ fn inspect_text_occurrence(
 }
 
 ///|
-fn inspect_text(data : Bytes, role : Role) -> Array[LabelOccurrence] {
-  let occurrences : Array[LabelOccurrence] = []
-  let text = @utf8.decode(data) catch { _ => return occurrences }
-  let values = xmp_label_values(text)
-  if !values.is_empty() {
-    for index in 0..<values.length() {
-      occurrences.push(
-        inspect_text_occurrence(
-          Tc260Xmp,
-          "UTF-8 text XMP value " + (index + 1).to_string(),
-          values[index],
-          role,
-        ),
-      )
-    }
-    return occurrences
-  }
-  let trimmed = text.trim().to_owned()
-  let looks_like_json = trimmed.length() > 0 && trimmed.unsafe_get(0) == '{'
-  let looks_like_label = trimmed.contains("AIGC") ||
-    (trimmed.contains("Label") && trimmed.contains("ContentProducer"))
-  if looks_like_json && looks_like_label {
-    occurrences.push(
-      inspect_text_occurrence(
-        TextJson,
-        "UTF-8 text JSON document",
-        trimmed,
-        role,
-      ),
-    )
-  }
-  occurrences
-}
-
-///|
 fn inspect_count_severity(issues : Array[Issue], severity : Severity) -> Int32 {
   let mut count = 0
   for issue in issues {
@@ -180,6 +145,83 @@ fn inspect_finish_report(
 }
 
 ///|
+/// Sniffs binary container formats purely from magic bytes (never filename).
+pub fn sniff_container_format(data : Bytes) -> String {
+  let format = detect_file_format(data)
+  match format {
+    "png" | "jpeg" | "webp" | "gif" | "tiff" => format
+    _ => "unknown"
+  }
+}
+
+///|
+fn inspect_text_with_limits(
+  data : Bytes,
+  role : Role,
+  file_issues : Array[Issue],
+  limits : ResourceLimits,
+) -> Array[LabelOccurrence] {
+  let occurrences : Array[LabelOccurrence] = []
+  let text = @utf8.decode(data) catch { _ => return occurrences }
+  match xmp_values_for_limits(text, limits) {
+    Err(message) =>
+      if text.contains("TC260:AIGC") || text.contains(tc260_namespace) {
+        file_issues.push(
+          inspect_issue(
+            Error,
+            "LabelTrace resource limits",
+            message,
+            "UTF-8 text XMP",
+          ),
+        )
+        return occurrences
+      }
+    Ok(values) =>
+      if !values.is_empty() {
+        for index in 0..<values.length() {
+          occurrences.push(
+            inspect_text_occurrence(
+              Tc260Xmp,
+              "UTF-8 text XMP value " + (index + 1).to_string(),
+              values[index],
+              role,
+            ),
+          )
+        }
+        return occurrences
+      }
+  }
+  let trimmed = text.trim().to_owned()
+  let looks_like_json = trimmed.length() > 0 && trimmed.unsafe_get(0) == '{'
+  let looks_like_label = trimmed.contains("AIGC") ||
+    (trimmed.contains("Label") && trimmed.contains("ContentProducer"))
+  if looks_like_json && looks_like_label {
+    if trimmed.length() > limits.max_xmp_input_chars {
+      file_issues.push(
+        inspect_issue(
+          Error,
+          "LabelTrace resource limits",
+          "JSON label document exceeds configured input limit of " +
+          limits.max_xmp_input_chars.to_string() +
+          " code units.",
+          "UTF-8 text JSON document",
+        ),
+      )
+      return occurrences
+    }
+    occurrences.push(
+      inspect_text_occurrence(
+        TextJson,
+        "UTF-8 text JSON document",
+        trimmed,
+        role,
+      ),
+    )
+  }
+  occurrences
+}
+
+///|
 /// Inspects every supported AIGC carrier and aggregates all diagnostics.
 ///
 /// UTF-8 text may contain either XMP or one inner/outer JSON label. Unknown
@@ -189,42 +231,78 @@ pub fn inspect_bytes(
   role~ : Role = Producer,
   source~ : String = "",
 ) -> FileReport {
+  inspect_bytes_with_limits(data, ResourceLimits::default(), role~, source~)
+}
+
+///|
+/// Inspects a file with explicit parser resource limits and magic-first routing.
+///
+/// Binary container magic always selects the parser even when `source` has a
+/// misleading extension. The `.tif`/`.tiff` extension is only a legacy fallback
+/// when magic is not a known binary image format.
+pub fn inspect_bytes_with_limits(
+  data : Bytes,
+  limits : ResourceLimits,
+  role~ : Role = Producer,
+  source~ : String = "",
+) -> FileReport {
   let detected_format = detect_file_format(data)
-  let file_format = if detected_format == "tiff" ||
-    tiff_source_has_extension(source) {
+  let sniffed = match detected_format {
+    "png" | "jpeg" | "webp" | "gif" | "tiff" => detected_format
+    _ => "unknown"
+  }
+  let file_format = if sniffed != "unknown" {
+    sniffed
+  } else if tiff_source_has_extension(source) {
     "tiff"
   } else {
     detected_format
   }
   let occurrences : Array[LabelOccurrence] = []
   let issues : Array[Issue] = []
+  match limits.validate() {
+    Err(message) => {
+      issues.push(
+        inspect_issue(Error, "LabelTrace resource limits", message, "limits"),
+      )
+      return inspect_finish_report(
+        source,
+        file_format,
+        data.length(),
+        occurrences,
+        issues,
+      )
+    }
+    Ok(_) => ()
+  }
   match file_format {
     "png" => {
-      let result = inspect_png_occurrences(data, role)
+      let result = inspect_png_occurrences(data, role, limits~)
       occurrences.append(result.0)
       issues.append(result.1)
     }
     "jpeg" => {
-      let result = inspect_jpeg_occurrences(data, role)
+      let result = inspect_jpeg_occurrences(data, role, limits~)
       occurrences.append(result.0)
       issues.append(result.1)
     }
     "webp" => {
-      let result = inspect_webp_occurrences(data, role)
+      let result = inspect_webp_occurrences(data, role, limits~)
       occurrences.append(result.0)
       issues.append(result.1)
     }
     "gif" => {
-      let result = inspect_gif_occurrences(data, role)
+      let result = inspect_gif_occurrences(data, role, limits~)
       occurrences.append(result.0)
       issues.append(result.1)
     }
     "tiff" => {
-      let result = inspect_tiff_occurrences(data, role)
+      let result = inspect_tiff_occurrences(data, role, limits~)
       occurrences.append(result.0)
       issues.append(result.1)
     }
-    "text" => occurrences.append(inspect_text(data, role))
+    "text" =>
+      occurrences.append(inspect_text_with_limits(data, role, issues, limits))
     _ =>
       issues.push(
         inspect_issue(
@@ -406,7 +484,15 @@ pub fn write_xmp_label(
               "Write verification found a new error: " + issue.message,
             ),
           )
-        None => Ok(output)
+        None => {
+          for issue in after.issues {
+            if issue.severity is Error &&
+              issue.clause == "LabelTrace resource limits" {
+              return Err(InvalidFormat(issue.message))
+            }
+          }
+          Ok(output)
+        }
       }
     }
   }

@@ -256,6 +256,7 @@ fn dynamic_trees(reader : BitReader) -> (Huffman, Huffman) raise InflateError {
 fn inflate_stored(
   reader : BitReader,
   output : Array[Byte],
+  max_output : Int32,
 ) -> Unit raise InflateError {
   reader.align_to_byte()
   let length = reader.read_bits(16)
@@ -265,6 +266,13 @@ fn inflate_stored(
   }
   guard length <= reader.limit - reader.pos else {
     raise InflateError("truncated stored block")
+  }
+  guard length <= max_output - output.length() else {
+    raise InflateError(
+      "decompressed output exceeds configured limit of " +
+      max_output.to_string() +
+      " bytes",
+    )
   }
   for _ in 0..<length {
     output.push(reader.data[reader.pos])
@@ -279,10 +287,18 @@ fn inflate_huffman_block(
   literal_tree : Huffman,
   distance_tree : Huffman,
   window_size : Int32,
+  max_output : Int32,
 ) -> Unit raise InflateError {
   while true {
     let symbol = literal_tree.decode(reader)
     if symbol < 256 {
+      guard output.length() < max_output else {
+        raise InflateError(
+          "decompressed output exceeds configured limit of " +
+          max_output.to_string() +
+          " bytes",
+        )
+      }
       output.push(symbol.to_byte())
     } else if symbol == 256 {
       return
@@ -304,6 +320,13 @@ fn inflate_huffman_block(
         distance <= window_size else {
         raise InflateError("distance exceeds the available sliding window")
       }
+      guard length <= max_output - output.length() else {
+        raise InflateError(
+          "decompressed output exceeds configured limit of " +
+          max_output.to_string() +
+          " bytes",
+        )
+      }
       for _ in 0..<length {
         let source = output.length() - distance
         output.push(output[source])
@@ -313,7 +336,10 @@ fn inflate_huffman_block(
 }
 
 ///|
-fn decode_zlib(data : Bytes) -> Bytes raise InflateError {
+fn decode_zlib(data : Bytes, max_output : Int32) -> Bytes raise InflateError {
+  guard max_output >= 0 else {
+    raise InflateError("max_output must be non-negative")
+  }
   guard data.length() >= 6 else {
     raise InflateError("zlib stream is shorter than its header and checksum")
   }
@@ -338,16 +364,16 @@ fn decode_zlib(data : Bytes) -> Bytes raise InflateError {
     final_block = reader.read_bits(1) == 1
     let block_type = reader.read_bits(2)
     if block_type == 0 {
-      inflate_stored(reader, output)
+      inflate_stored(reader, output, max_output)
     } else if block_type == 1 {
       let (literal_tree, distance_tree) = fixed_trees()
       inflate_huffman_block(
-        reader, output, literal_tree, distance_tree, window_size,
+        reader, output, literal_tree, distance_tree, window_size, max_output,
       )
     } else if block_type == 2 {
       let (literal_tree, distance_tree) = dynamic_trees(reader)
       inflate_huffman_block(
-        reader, output, literal_tree, distance_tree, window_size,
+        reader, output, literal_tree, distance_tree, window_size, max_output,
       )
     } else {
       raise InflateError("reserved deflate block type")
@@ -415,9 +441,13 @@ pub fn crc32(data : Bytes) -> UInt32 {
 /// trailer is verified. Malformed, truncated, checksummed-invalid, and trailing
 /// inputs return `Err` rather than panicking. Streams requiring a preset
 /// dictionary also return an explicit `Err` because dictionaries are not
-/// supported.
-pub fn zlib_decompress(data : Bytes) -> Result[Bytes, String] {
-  Ok(decode_zlib(data)) catch {
+/// supported. Output growth stops as soon as it would exceed `max_output`
+/// (default 16 MiB), returning `Err` before allocating beyond the budget.
+pub fn zlib_decompress(
+  data : Bytes,
+  max_output~ : Int32 = 16777216,
+) -> Result[Bytes, String] {
+  Ok(decode_zlib(data, max_output)) catch {
     InflateError(message) => Err(message)
   }
 }

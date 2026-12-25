@@ -85,7 +85,7 @@ pub fn cli_help() -> String {
 ///|
 /// Returns the CLI version string.
 pub fn cli_version() -> String {
-  "LabelTrace MBT 0.1.4"
+  "LabelTrace MBT 0.1.5"
 }
 
 ///|

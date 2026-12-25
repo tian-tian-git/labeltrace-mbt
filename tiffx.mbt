@@ -104,21 +104,23 @@ fn tiffx_enqueue(
   seen : Array[Int64],
   offset : Int64,
   depth : Int32,
+  max_depth~ : Int32 = 16,
+  max_ifds~ : Int32 = 4096,
 ) -> Result[Unit, String] {
   if offset == 0L || tiffx_seen_offset(seen, offset) {
     return Ok(())
   }
-  if depth > tiffx_max_depth {
+  if depth > max_depth {
     return Err(
       "TIFF IFD traversal exceeded maximum SubIFD depth of " +
-      tiffx_max_depth.to_string() +
+      max_depth.to_string() +
       ".",
     )
   }
-  if seen.length() >= tiffx_max_ifds {
+  if seen.length() >= max_ifds {
     return Err(
       "TIFF IFD traversal exceeded maximum IFD count of " +
-      tiffx_max_ifds.to_string() +
+      max_ifds.to_string() +
       ".",
     )
   }
@@ -203,7 +205,11 @@ fn tiffx_xmp_entry_bytes(
 }
 
 ///|
-fn tiffx_scan_xmp(data : Bytes) -> (Array[(Bytes, String)], Array[Issue]) {
+fn tiffx_scan_xmp(
+  data : Bytes,
+  max_depth~ : Int32 = 16,
+  max_ifds~ : Int32 = 4096,
+) -> (Array[(Bytes, String)], Array[Issue]) {
   let packets : Array[(Bytes, String)] = []
   let issues : Array[Issue] = []
   if data.length() < 8 {
@@ -251,7 +257,7 @@ fn tiffx_scan_xmp(data : Bytes) -> (Array[(Bytes, String)], Array[Issue]) {
   }
   let queue : Array[(Int64, Int32)] = []
   let seen : Array[Int64] = []
-  match tiffx_enqueue(queue, seen, first_ifd, 0) {
+  match tiffx_enqueue(queue, seen, first_ifd, 0, max_depth~, max_ifds~) {
     Err(message) => {
       issues.push(tiffx_issue(Error, message, "TIFF IFD0"))
       return (packets, issues)
@@ -321,7 +327,15 @@ fn tiffx_scan_xmp(data : Bytes) -> (Array[(Bytes, String)], Array[Issue]) {
         match tiffx_child_ifd_offsets(data, entry, field_type, count, little) {
           Ok(children) =>
             for child in children {
-              match tiffx_enqueue(queue, seen, child, depth + 1) {
+              match
+                tiffx_enqueue(
+                  queue,
+                  seen,
+                  child,
+                  depth + 1,
+                  max_depth~,
+                  max_ifds~,
+                ) {
                 Ok(_) => ()
                 Err(message) =>
                   issues.push(tiffx_issue(Error, message, entry_location))
@@ -336,7 +350,7 @@ fn tiffx_scan_xmp(data : Bytes) -> (Array[(Bytes, String)], Array[Issue]) {
       Some(value) => value
       None => 0L
     }
-    match tiffx_enqueue(queue, seen, next_ifd, depth) {
+    match tiffx_enqueue(queue, seen, next_ifd, depth, max_depth~, max_ifds~) {
       Ok(_) => ()
       Err(message) =>
         issues.push(
@@ -404,9 +418,14 @@ fn tiffx_decode_xml(data : Bytes) -> Result[String, String] {
 pub fn inspect_tiff_occurrences(
   data : Bytes,
   role : Role,
+  limits~ : ResourceLimits = ResourceLimits::default(),
 ) -> (Array[LabelOccurrence], Array[Issue]) {
   let occurrences : Array[LabelOccurrence] = []
-  let (packets, issues) = tiffx_scan_xmp(data)
+  let (packets, issues) = tiffx_scan_xmp(
+    data,
+    max_depth=min_int32(16, limits.max_container_depth),
+    max_ifds=min_int32(4096, limits.max_container_items),
+  )
   for index in 0..<packets.length() {
     let location = packets[index].1 + ", XMP packet " + (index + 1).to_string()
     let xml = match tiffx_decode_xml(packets[index].0) {
@@ -416,15 +435,19 @@ pub fn inspect_tiff_occurrences(
         continue
       }
     }
-    let values = xmp_label_values(xml)
-    for value_index in 0..<values.length() {
-      occurrences.push(
-        tiffx_occurrence(
-          values[value_index],
-          location + ", TC260 value " + (value_index + 1).to_string(),
-          role,
-        ),
-      )
+    match xmp_values_for_limits(xml, limits) {
+      Err(message) =>
+        issues.push(tiffx_issue(Error, "XMP limit: " + message, location))
+      Ok(values) =>
+        for value_index in 0..<values.length() {
+          occurrences.push(
+            tiffx_occurrence(
+              values[value_index],
+              location + ", TC260 value " + (value_index + 1).to_string(),
+              role,
+            ),
+          )
+        }
     }
   }
   (occurrences, issues)

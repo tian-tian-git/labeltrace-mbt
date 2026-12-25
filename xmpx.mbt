@@ -20,6 +20,7 @@ priv struct XmpTag {
 
 ///|
 priv struct XmpScan {
+  error : String?
   values : Array[XmpValue]
   has_tc260_namespace : Bool
   rdf_open : XmpTag?
@@ -178,7 +179,8 @@ fn xmp_scan_attributes(
   xml : String,
   tag : XmpTag,
   values : Array[XmpValue],
-) -> Bool {
+  max_values : Int32,
+) -> Result[Bool, String] {
   let mut has_namespace = false
   let mut pos = tag.name_end
   while pos < tag.end {
@@ -243,6 +245,13 @@ fn xmp_scan_attributes(
       } else {
         name_start
       }
+      if values.length() >= max_values {
+        return Err(
+          "XMP AIGC value count exceeds configured limit of " +
+          max_values.to_string() +
+          ".",
+        )
+      }
       values.push({
         value_start,
         value_end,
@@ -252,11 +261,66 @@ fn xmp_scan_attributes(
     }
     pos += 1
   }
-  has_namespace
+  Ok(has_namespace)
 }
 
 ///|
-fn xmp_scan(xml : String) -> XmpScan {
+fn xmp_interior_max_depth(xml : String, start : Int32, end : Int32) -> Int32 {
+  let mut pos = start
+  let mut rel_depth = 0
+  let mut max_rel = 0
+  while pos < end {
+    if xml.unsafe_get(pos) != '<' {
+      pos += 1
+      continue
+    }
+    if xmp_has_at(xml, pos, "<!--") {
+      match xmp_find_literal(xml, "-->", pos + 4) {
+        Some(comment_end) if comment_end + 3 <= end => {
+          pos = comment_end + 3
+          continue
+        }
+        _ => return max_rel
+      }
+    }
+    if xmp_has_at(xml, pos, "<![CDATA[") {
+      match xmp_find_literal(xml, "]]>", pos + 9) {
+        Some(cdata_end) if cdata_end + 3 <= end => {
+          pos = cdata_end + 3
+          continue
+        }
+        _ => return max_rel
+      }
+    }
+    match xmp_tag_end(xml, pos + 1) {
+      Some(tag_end) if tag_end < end => {
+        if xmp_has_at(xml, pos, "</") {
+          if rel_depth > 0 {
+            rel_depth -= 1
+          }
+        } else if xmp_has_at(xml, pos, "<!") || xmp_has_at(xml, pos, "<?") {
+          ()
+        } else if !xmp_is_self_closing(xml, tag_end) {
+          rel_depth += 1
+          if rel_depth > max_rel {
+            max_rel = rel_depth
+          }
+        }
+        pos = tag_end + 1
+      }
+      _ => return max_rel
+    }
+  }
+  max_rel
+}
+
+///|
+fn xmp_scan(
+  xml : String,
+  max_input_chars~ : Int32 = 8388608,
+  max_values~ : Int32 = 1024,
+  max_depth~ : Int32 = 64,
+) -> XmpScan {
   let values : Array[XmpValue] = []
   let mut has_tc260_namespace = false
   let mut rdf_open : XmpTag? = None
@@ -264,6 +328,40 @@ fn xmp_scan(xml : String) -> XmpScan {
   let mut description_open : XmpTag? = None
   let mut xmpmeta_open : XmpTag? = None
   let mut xmpmeta_close : Int32? = None
+  let mut scan_error : String? = None
+  let open_tags : Array[String] = []
+  let mut failed_aigc_closes = 0
+  let aigc_close_budget = min_int32(max_depth, 64)
+  if max_input_chars < 0 || xml.length() > max_input_chars {
+    return {
+      error: Some(
+        "XMP input length " +
+        xml.length().to_string() +
+        " exceeds configured limit of " +
+        max_input_chars.to_string() +
+        " code units.",
+      ),
+      values,
+      has_tc260_namespace,
+      rdf_open,
+      rdf_close,
+      description_open,
+      xmpmeta_open,
+      xmpmeta_close,
+    }
+  }
+  if max_values < 0 || max_depth < 0 {
+    return {
+      error: Some("XMP resource limits must be non-negative."),
+      values,
+      has_tc260_namespace,
+      rdf_open,
+      rdf_close,
+      description_open,
+      xmpmeta_open,
+      xmpmeta_close,
+    }
+  }
   let mut pos = 0
   while pos < xml.length() {
     if xml.unsafe_get(pos) != '<' {
@@ -296,6 +394,19 @@ fn xmp_scan(xml : String) -> XmpScan {
           }
           if xmp_name_at(xml, pos + 2, "x:xmpmeta") && xmpmeta_close is None {
             xmpmeta_close = Some(pos)
+          }
+          if open_tags.length() > 0 {
+            let mut close_name_end = pos + 2
+            while close_name_end < end {
+              match xml.unsafe_get(close_name_end) {
+                ' ' | '\t' | '\r' | '\n' | '/' | '>' => break
+                _ => close_name_end += 1
+              }
+            }
+            let close_name = xml.substring(start=pos + 2, end=close_name_end)
+            if open_tags[open_tags.length() - 1] == close_name {
+              ignore(open_tags.pop())
+            }
           }
           pos = end + 1
         }
@@ -330,8 +441,23 @@ fn xmp_scan(xml : String) -> XmpScan {
           name_end,
           self_closing: xmp_is_self_closing(xml, tag_end),
         }
-        if xmp_scan_attributes(xml, tag, values) {
-          has_tc260_namespace = true
+        if !tag.self_closing {
+          open_tags.push(xml.substring(start=name_start, end=name_end))
+          if open_tags.length() > max_depth {
+            scan_error = Some(
+              "XMP XML nesting depth exceeds configured limit of " +
+              max_depth.to_string() +
+              ".",
+            )
+            break
+          }
+        }
+        match xmp_scan_attributes(xml, tag, values, max_values) {
+          Err(message) => {
+            scan_error = Some(message)
+            break
+          }
+          Ok(has_ns) => if has_ns { has_tc260_namespace = true }
         }
         if xmp_name_equals(xml, name_start, name_end, "rdf:RDF") &&
           rdf_open is None {
@@ -349,16 +475,48 @@ fn xmp_scan(xml : String) -> XmpScan {
           !tag.self_closing {
           match xmp_find_closing_tag(xml, "TC260:AIGC", tag_end + 1) {
             Some(closing) => {
+              if values.length() >= max_values {
+                scan_error = Some(
+                  "XMP AIGC value count exceeds configured limit of " +
+                  max_values.to_string() +
+                  ".",
+                )
+                break
+              }
+              let inner_depth = xmp_interior_max_depth(
+                xml,
+                tag_end + 1,
+                closing.start,
+              )
+              if open_tags.length() + inner_depth > max_depth {
+                scan_error = Some(
+                  "XMP XML nesting depth exceeds configured limit of " +
+                  max_depth.to_string() +
+                  " inside TC260:AIGC.",
+                )
+                break
+              }
               values.push({
                 value_start: tag_end + 1,
                 value_end: closing.start,
                 remove_start: tag.start,
                 remove_end: closing.end + 1,
               })
+              ignore(open_tags.pop())
               pos = closing.end + 1
               continue
             }
-            None => ()
+            None => {
+              failed_aigc_closes += 1
+              if failed_aigc_closes > aigc_close_budget {
+                scan_error = Some(
+                  "Unclosed nested TC260:AIGC tags exceed configured limit of " +
+                  aigc_close_budget.to_string() +
+                  ".",
+                )
+                break
+              }
+            }
           }
         }
         pos = tag_end + 1
@@ -367,6 +525,7 @@ fn xmp_scan(xml : String) -> XmpScan {
     }
   }
   {
+    error: scan_error,
     values,
     has_tc260_namespace,
     rdf_open,
@@ -509,19 +668,54 @@ pub fn xml_unescape(text : String) -> String {
 /// namespace prefixes, comments, CDATA sections, and incomplete elements are
 /// ignored. Self-closing AIGC elements carry no value and are therefore skipped.
 pub fn xmp_label_values(xml : String) -> Array[String] {
+  match xmp_label_values_with_limits(xml) {
+    Ok(values) => values
+    Err(_) => []
+  }
+}
+
+///|
+/// Extracts TC260 AIGC values with explicit resource budgets, returning a
+/// structured `Err` when input length, value count, or nesting exceeds limits.
+pub fn xmp_label_values_with_limits(
+  xml : String,
+  max_input_chars~ : Int32 = 8388608,
+  max_values~ : Int32 = 1024,
+  max_depth~ : Int32 = 64,
+) -> Result[Array[String], String] {
+  let scan = xmp_scan(xml, max_input_chars~, max_values~, max_depth~)
+  if scan.error is Some(message) {
+    return Err(message)
+  }
   let result : Array[String] = []
-  for value in xmp_scan(xml).values {
+  for value in scan.values {
     result.push(
       xml_unescape(xml.substring(start=value.value_start, end=value.value_end)),
     )
   }
-  result
+  Ok(result)
+}
+
+///|
+fn xmp_values_for_limits(
+  xml : String,
+  limits : ResourceLimits,
+) -> Result[Array[String], String] {
+  xmp_label_values_with_limits(
+    xml,
+    max_input_chars=limits.max_xmp_input_chars,
+    max_values=limits.max_xmp_values,
+    max_depth=limits.max_xmp_depth,
+  )
 }
 
 ///|
 /// Returns whether the XMP text contains at least one TC260 AIGC value.
 pub fn xmp_has_label(xml : String) -> Bool {
-  !xmp_scan(xml).values.is_empty()
+  match xmp_label_values_with_limits(xml) {
+    Ok(values) => !values.is_empty()
+    Err(_) => false
+  }
 }
 
 ///|
@@ -552,6 +746,9 @@ pub fn update_xmp_label(
     return Ok(make_xmp_packet(label))
   }
   let scan = xmp_scan(xml)
+  if scan.error is Some(message) {
+    return Err(message)
+  }
   let encoded = xml_escape(label_to_json(label, outer=false))
   if scan.values.length() > 1 && !dedupe {
     return Err(

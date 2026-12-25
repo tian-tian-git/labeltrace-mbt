@@ -103,3 +103,25 @@
 
 - 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（406/406，返回码 0）、`moon test --target wasm-gc`（406/406，返回码 0）、`moon check --target native cmd/main`（0 errors）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（76 assertions）。
 - 收口状态：Critical = 0，Important = 0。未改动任何既有测试断言；无任何删除/剥离/隐匿 AIGC 标识 API。
+
+## 0.1.5 — Magic 嗅探与解析资源上限加固（2026-12-25）
+
+### 独立评审输入
+
+- 基线：406/406（JS 与 wasm-gc）。独立只读评审代理审查 `inflate.mbt`、`xmpx.mbt`、各容器模块、`limits.mbt`、`limits_wbtest.mbt` diff，并用编译产物只读复现问题。初次结论：Critical 0，Important 2，Minor 6。
+
+### 初次发现与处置
+
+- Important 1（XMP `max_depth` 可被错配 `</b>` 递减绕过、或被 `<TC260:AIGC>` 配对后整段跳过的内部深嵌套绕过）：已修复。改为真实开标签名栈 `open_tags`（仅同名闭合出栈，错配闭合不出栈，栈超 `max_depth` 立即报错），新增 `xmp_interior_max_depth` 对跳过的 AIGC 内部区间线性扫描最大相对深度；补两种绕过负面测试。
+- Important 2（`xmp_label_values` 超限返回 `[]` 导致 PNG/WebP/JPEG writer 把超限包当作无标签包复制，写后校验漏放 fail-open）：已修复。PNG `png_read_xmp_carrier` 改用 `xmp_values_for_limits` 并在 `Err` 时返回 `Err`；WebP 写前统计和去重后检查改用 checked 版本返回 `Err`；JPEG 写前对所有 APP1 XMP 做 `xmp_values_for_limits` 预检；PNG/JPEG/`write_xmp_label` 写后检查显式拒绝 `"LabelTrace resource limits"` Error。补三格式 `dedupe=false/true` 下 writer 与 `write_xmp_label` 全部返回 `Err` 的测试。
+- Minor 1（TIFF 内部 16/4096 上限钳制未在字段注释体现）：已在 `limits.mbt` 字段注释与 README 明示 `min` 关系。
+- Minor 2（`xmp_has_label` 在超限时与 `xmp_label_values` 不一致）：已统一基于 `xmp_label_values_with_limits` 结果，补一致性测试。
+- Minor 3（限额错误 `clause` 不一致）：PNG/JPEG 容器预算超限改用 `"LabelTrace resource limits"`（与非限额格式错误区分）。
+- Minor 4（`inspect_bytes_with_limits` 重复 UTF-8 decode）：已改为单次 `detect_file_format` 结果匹配。
+- Minor 5（`failed_aigc_closes` 与大 `max_depth` 耦合）：预算独立钳制为 `min(max_depth, 64)`。
+- Minor 6（测试缺口）：补跨多 stored 块累计超限、`max_output=0` 空流成功、错配闭合/AIGC 内部深嵌套、超限第二 XMP 包写入拒绝等测试。
+
+### 复验证据
+
+- 已实际执行并通过：`moon info && moon fmt`、`moon test --target js`（419/419，返回码 0）、`moon test --target wasm-gc`（419/419，返回码 0）、`moon check --target native cmd/main`（0 errors）、`node tools/check_boundaries.mjs`、`node tools/build_web.mjs`、`node tools/test_web.mjs`（76 assertions）。
+- 收口状态：Critical = 0，Important = 0。未改动任何既有测试断言；无任何删除/剥离/隐匿 AIGC 标识 API。
