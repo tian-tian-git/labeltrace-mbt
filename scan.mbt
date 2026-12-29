@@ -3,7 +3,7 @@
 pub fn is_scan_image_file(name : String) -> Bool {
   let lower = name.to_lower()
   for suffix in [".png", ".jpg", ".jpeg", ".webp", ".gif", ".tif", ".tiff"] {
-    if lower.has_suffix(suffix) {
+    if lower.length() > suffix.length() && lower.has_suffix(suffix) {
       return true
     }
   }

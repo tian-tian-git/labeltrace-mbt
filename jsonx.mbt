@@ -42,8 +42,7 @@ fn JsonParser::consume_literal(
   literal : String,
 ) -> Unit raise JsonParseFailure {
   let end = self.pos + literal.length()
-  if end > self.input.length() ||
-    self.input.substring(start=self.pos, end~) != literal {
+  if end > self.input.length() || self.input[self.pos:end].to_owned() != literal {
     raise self.failure("Invalid literal")
   }
   self.pos = end
@@ -125,7 +124,10 @@ fn JsonParser::parse_string(self : JsonParser) -> String raise JsonParseFailure 
   self.expect('"')
   let output = StringBuilder(capacity=16)
   while self.pos < self.input.length() {
-    let c = self.input.unsafe_char_at(self.pos)
+    let c = match self.input.get_char(self.pos) {
+      Some(value) => value
+      None => raise self.failure("Invalid UTF-16 surrogate in string")
+    }
     self.pos += c.utf16_len()
     match c {
       '"' => return output.to_string()
@@ -133,8 +135,11 @@ fn JsonParser::parse_string(self : JsonParser) -> String raise JsonParseFailure 
         if self.pos >= self.input.length() {
           raise self.failure("Incomplete escape sequence")
         }
-        let escaped = self.input.unsafe_char_at(self.pos)
-        self.pos += 1
+        let escaped = match self.input.get_char(self.pos) {
+          Some(value) => value
+          None => raise self.failure("Invalid character after escape")
+        }
+        self.pos += escaped.utf16_len()
         match escaped {
           '"' => output.write_char('"')
           '\\' => output.write_char('\\')
@@ -346,8 +351,8 @@ fn JsonParser::parse_object(
   for ;; {
     self.skip_whitespace()
     let key = self.parse_string()
-    for member in members {
-      if member.0 == key {
+    for entry in members {
+      if entry.0 == key {
         raise self.failure("Duplicate object key: " + key)
       }
     }
@@ -439,8 +444,8 @@ fn write_json_string(output : StringBuilder, value : String) -> Unit {
         if c.to_int() < 0x20 {
           let code = c.to_int()
           output.write_string("\\u00")
-          output.write_char(hex.unsafe_char_at((code >> 4) & 0xf))
-          output.write_char(hex.unsafe_char_at(code & 0xf))
+          output.write_char(hex.get_char((code >> 4) & 0xf).unwrap())
+          output.write_char(hex.get_char(code & 0xf).unwrap())
         } else {
           output.write_char(c)
         }
@@ -500,9 +505,9 @@ pub fn json_stringify(value : JsonValue) -> String {
 pub fn json_object_get(value : JsonValue, key : String) -> JsonValue? {
   match value {
     Object(members) => {
-      for member in members {
-        if member.0 == key {
-          return Some(member.1)
+      for entry in members {
+        if entry.0 == key {
+          return Some(entry.1)
         }
       }
       None
@@ -544,16 +549,16 @@ fn json_issue(
 fn find_aigc(value : JsonValue) -> (JsonValue, Bool)? {
   match value {
     Object(members) => {
-      for member in members {
-        if member.0 == "AIGC" {
-          return Some((member.1, false))
+      for entry in members {
+        if entry.0 == "AIGC" {
+          return Some((entry.1, false))
         }
-        if member.0 == "aigc" {
-          return Some((member.1, true))
+        if entry.0 == "aigc" {
+          return Some((entry.1, true))
         }
       }
-      for member in members {
-        match find_aigc(member.1) {
+      for entry in members {
+        match find_aigc(entry.1) {
           Some(found) => return Some(found)
           None => ()
         }

@@ -198,7 +198,7 @@ test "malicious unclosed nested TC260 AIGC chain is bounded and rejected" {
 test "PNG JPEG WebP GIF container item budgets are enforced with Error issues" {
   let png_extra : Array[(String, Bytes)] = []
   for i in 0..<30 {
-    png_extra.push(("tEXt", @utf8.encode("k" + i.to_string() + "\x00v")))
+    png_extra.push(("tEXt", @utf8.encode("k" + i.to_string() + "\u{0}v")))
   }
   let png = build_png(
     [

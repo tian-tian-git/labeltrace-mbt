@@ -112,7 +112,7 @@ pub fn sha256_hex(data : Bytes) -> String {
   for word in state {
     for shift in [28, 24, 20, 16, 12, 8, 4, 0] {
       let nibble = ((word >> shift) & 0xfU).reinterpret_as_int()
-      output.write_char(hex.unsafe_char_at(nibble))
+      output.write_char(hex.get_char(nibble).unwrap())
     }
   }
   output.to_string()

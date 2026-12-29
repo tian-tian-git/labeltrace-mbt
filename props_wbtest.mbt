@@ -114,7 +114,9 @@ fn props_ascii_token(lcg : PropsLcg) -> String {
   let length = 3 + lcg.next_below(12)
   let out = StringBuilder(capacity=length)
   for _ in 0..<length {
-    out.write_char(alphabet.unsafe_char_at(lcg.next_below(alphabet.length())))
+    out.write_char(
+      alphabet.get_char(lcg.next_below(alphabet.length())).unwrap(),
+    )
   }
   out.to_string()
 }

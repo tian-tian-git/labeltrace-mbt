@@ -95,7 +95,7 @@ test "compliance HTML is self-contained Chinese page with all key fields" {
   assert_true(html.contains("合规提示"))
   assert_true(html.contains("不构成执法认证结论"))
   assert_true(html.contains("切勿删除、清除或隐匿法定 AI 标识"))
-  assert_true(html.ends_with("</html>"))
+  assert_true(html.has_suffix("</html>"))
 
   assert_true(!html.contains("<script"))
   assert_true(!html.contains("<link"))

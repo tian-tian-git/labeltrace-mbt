@@ -48,14 +48,14 @@ fn pngtest_text(keyword : String, value : String) -> Bytes {
 fn pngtest_itxt(
   keyword : String,
   flag : Int32,
-  method : Int32,
+  compression_method : Int32,
   language : String,
   translated : String,
   text : Bytes,
 ) -> Bytes {
   @utf8.encode(keyword) +
   b"\x00" +
-  Bytes::from_array([flag.to_byte(), method.to_byte()]) +
+  Bytes::from_array([flag.to_byte(), compression_method.to_byte()]) +
   @utf8.encode(language) +
   b"\x00" +
   @utf8.encode(translated) +

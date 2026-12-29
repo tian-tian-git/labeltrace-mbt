@@ -90,7 +90,7 @@ pub fn png_signature() -> Bytes {
 /// by PNG. The returned bytes include length, type, data, and checksum fields.
 pub fn make_png_chunk(chunk_type : String, data : Bytes) -> Bytes {
   let output : Array[Byte] = []
-  png_push_be32(output, data.length().to_uint())
+  png_push_be32(output, data.length().reinterpret_as_uint())
   let type_bytes = @utf8.encode(chunk_type)
   for byte in type_bytes {
     output.push(byte)
@@ -146,7 +146,7 @@ pub fn parse_png(
     }
     let declared = png_read_be32(data, offset)
     let available = data.length() - offset - 12
-    if declared > available.to_uint() {
+    if declared > available.reinterpret_as_uint() {
       return Err(
         "PNG chunk length exceeds the remaining file at offset " +
         offset.to_string() +
@@ -392,6 +392,8 @@ pub fn inspect_png_occurrences(
           }
         Ok(itxt) => {
           if !png_is_xmp_keyword(itxt.keyword) {
+            // Language/translated keyword are parsed for PngItxt callers; XMP selection uses keyword.
+            ignore((itxt.language_tag, itxt.translated_keyword))
             continue
           }
           let location = png_location(chunk, itxt.keyword)
@@ -628,8 +630,8 @@ fn png_remove_one_xmp_value(xml : String) -> String? {
           Some(open_end) => {
             if xml.unsafe_get(open_end - 1) == '/' {
               return Some(
-                xml.substring(start=0, end=pos) +
-                xml.substring(start=open_end + 1, end=xml.length()),
+                xml[0:pos].to_owned() +
+                xml[open_end + 1:xml.length()].to_owned(),
               )
             }
             match png_xml_find(xml, "</" + token + ">", open_end + 1) {
@@ -637,8 +639,7 @@ fn png_remove_one_xmp_value(xml : String) -> String? {
               Some(close) => {
                 let close_end = close + token.length() + 3
                 return Some(
-                  xml.substring(start=0, end=pos) +
-                  xml.substring(start=close_end, end=xml.length()),
+                  xml[0:pos].to_owned() + xml[close_end:xml.length()].to_owned(),
                 )
               }
             }
@@ -669,8 +670,8 @@ fn png_remove_one_xmp_value(xml : String) -> String? {
           }
           if cursor < xml.length() {
             return Some(
-              xml.substring(start=0, end=pos - 1) +
-              xml.substring(start=cursor + 1, end=xml.length()),
+              xml[0:pos - 1].to_owned() +
+              xml[cursor + 1:xml.length()].to_owned(),
             )
           }
         }

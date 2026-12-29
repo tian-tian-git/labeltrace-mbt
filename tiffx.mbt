@@ -104,8 +104,8 @@ fn tiffx_enqueue(
   seen : Array[Int64],
   offset : Int64,
   depth : Int32,
-  max_depth~ : Int32 = 16,
-  max_ifds~ : Int32 = 4096,
+  max_depth~ : Int32 = tiffx_max_depth,
+  max_ifds~ : Int32 = tiffx_max_ifds,
 ) -> Result[Unit, String] {
   if offset == 0L || tiffx_seen_offset(seen, offset) {
     return Ok(())
@@ -207,8 +207,8 @@ fn tiffx_xmp_entry_bytes(
 ///|
 fn tiffx_scan_xmp(
   data : Bytes,
-  max_depth~ : Int32 = 16,
-  max_ifds~ : Int32 = 4096,
+  max_depth~ : Int32 = tiffx_max_depth,
+  max_ifds~ : Int32 = tiffx_max_ifds,
 ) -> (Array[(Bytes, String)], Array[Issue]) {
   let packets : Array[(Bytes, String)] = []
   let issues : Array[Issue] = []
@@ -423,8 +423,8 @@ pub fn inspect_tiff_occurrences(
   let occurrences : Array[LabelOccurrence] = []
   let (packets, issues) = tiffx_scan_xmp(
     data,
-    max_depth=min_int32(16, limits.max_container_depth),
-    max_ifds=min_int32(4096, limits.max_container_items),
+    max_depth=min_int32(tiffx_max_depth, limits.max_container_depth),
+    max_ifds=min_int32(tiffx_max_ifds, limits.max_container_items),
   )
   for index in 0..<packets.length() {
     let location = packets[index].1 + ", XMP packet " + (index + 1).to_string()

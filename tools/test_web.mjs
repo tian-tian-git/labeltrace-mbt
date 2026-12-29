@@ -161,6 +161,53 @@ try {
   check(shortVideo.ok && shortVideo.issues.some((item) => item.message.includes("2.0 seconds")), "video duration 1.99s is rejected");
   const validVideo = JSON.parse(core.explicit_check_json(JSON.stringify({ ...videoBase, duration_s: 2.0 })));
   check(validVideo.ok && validVideo.issues.length === 0, "video duration 2.00s passes");
+
+  // Role closed-loop checks in Web adapter: compliance is evaluated under matching role.
+  const producerFirstWrite = JSON.parse(core.write_hex(toHex("clean.png"), "WEB-PRODUCER", "WEB-ID-100", "1", "", "", false));
+  check(producerFirstWrite.ok && producerFirstWrite.report.compliance.pass === true, "Web first write reports compliance.pass=true under Producer role");
+  const propagationWrite = JSON.parse(core.write_hex(toHex("clean.png"), "WEB-PRODUCER", "WEB-ID-101", "2", "WEB-PROP", "WEB-PID-101", false));
+  check(propagationWrite.ok && propagationWrite.report.compliance.pass === true, "Web propagation write with distinct propagator passes Propagator compliance");
+  check(!propagationWrite.report.compliance.issues.some((i) => i.code === "TC260_E_FIRST_WRITE_PROPAGATOR"), "Web propagation report is not falsely flagged with first-write error");
+  const propInspected = JSON.parse(core.inspect_hex(propagationWrite.hex, "propagator"));
+  check(propInspected.ok && propInspected.report.error_count === 0 && propInspected.report.occurrences[0].label.ContentPropagator === "WEB-PROP", "Web written propagation file re-inspects cleanly under propagator role");
+
+  // Alias-prefixed XMP (Python ElementTree style ns0) round-trip through the real JS bundle.
+  const crcTable = new Int32Array(256).map((_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    return c;
+  });
+  const crc32 = (buf) => {
+    let c = -1;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ -1) >>> 0;
+  };
+  const pngChunk = (type, data) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, "latin1");
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, "latin1"), data])), 8 + data.length);
+    return out;
+  };
+  const aliasXml = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:ns0="http://www.tc260.org.cn/ns/AIGC/1.0/"><rdf:Description rdf:about="" dc:title="KeepAliasTitle" ns0:AIGC="{&quot;Label&quot;:&quot;1&quot;,&quot;ContentProducer&quot;:&quot;ALIAS-PROD&quot;,&quot;ProduceID&quot;:&quot;ALIAS-ID-1&quot;,&quot;ReservedCode1&quot;:&quot;&quot;,&quot;ContentPropagator&quot;:&quot;ALIAS-PROD&quot;,&quot;PropagateID&quot;:&quot;ALIAS-ID-1&quot;,&quot;ReservedCode2&quot;:&quot;&quot;}"></rdf:Description></rdf:RDF></x:xmpmeta>`;
+  const itxtData = Buffer.concat([
+    Buffer.from("XML:com.adobe.xmp\0\0\0\0\0", "latin1"),
+    Buffer.from(aliasXml, "utf8"),
+  ]);
+  const aliasPng = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", Buffer.from("00000001000000010806000000", "hex")),
+    pngChunk("iTXt", itxtData),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+  const aliasInspected = JSON.parse(core.inspect_hex(aliasPng.toString("hex"), "producer"));
+  check(aliasInspected.ok && aliasInspected.report.occurrence_count === 1, "Web bundle detects ns0:AIGC alias attribute in PNG iTXt");
+  check(aliasInspected.report.occurrences[0].label.ContentProducer === "ALIAS-PROD", "Web bundle parses label from alias attribute");
+  const aliasRewritten = JSON.parse(core.write_hex(aliasPng.toString("hex"), "ALIAS-PROD", "ALIAS-ID-2", "1", "", "", false));
+  check(aliasRewritten.ok && aliasRewritten.report.occurrence_count === 1, "Web bundle updates alias-prefixed label keeping one occurrence");
+  const aliasOutBytes = fromHex(aliasRewritten.hex);
+  check(aliasOutBytes.includes(Buffer.from("KeepAliasTitle")) && aliasOutBytes.includes(Buffer.from("ns0:AIGC")), "Web alias update preserves dc:title and original ns0 attribute form");
 } finally {
   rmSync(tempDirectory, { recursive: true, force: true });
 }
