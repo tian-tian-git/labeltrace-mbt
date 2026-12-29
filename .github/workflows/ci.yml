@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -55,7 +58,9 @@ jobs:
       - name: Build and test Web demo
         run: |
           node tools/build_web.mjs
+          git diff --exit-code -- web/labeltrace-core.js
           node tools/test_web.mjs
+          node tools/test_batch_utils.mjs
 
       - name: Test native target on Ubuntu
         if: runner.os == 'Linux'
@@ -109,7 +114,8 @@ jobs:
           test -n "$native_bin"
           cp "$native_bin" dist/labeltrace-linux-x86_64
           chmod +x dist/labeltrace-linux-x86_64
-          (cd web && zip -j ../dist/labeltrace-web.zip index.html app.js style.css labeltrace-core.js)
+          (cd web && python3 -m zipfile -c ../dist/labeltrace-web.zip index.html app.js style.css labeltrace-core.js batch_utils.mjs)
+          python3 -m zipfile -l dist/labeltrace-web.zip
 
       - name: Upload GitHub Release assets
         shell: bash

@@ -2,6 +2,25 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.7] - 2026-12-29
+
+### 新增
+
+- **XMP 命名空间别名前缀解析与最小更新**：除兼容字面 `TC260` 前缀外，`xmpx` 扫描器按 XML 命名空间作用域解析 `xmlns:P="http://www.tc260.org.cn/ns/AIGC/1.0/"` 声明（含祖先作用域与内层重绑定遮蔽），识别别名前缀下的 `<P:AIGC>` 元素与 `P:AIGC` 属性；`update_xmp_label` 就地更新时保留原前缀、原属性/元素形态与其它命名空间内容，不注入冗余 `xmlns:TC260`。内层前缀重绑定到非 TC260 URI 时不会被误识别。
+- **CLI `label` 与 `write_xmp_label` 的 `--role` 首次写入一致性闭环**：`write_xmp_label` 新增可选参数 `role~`（默认 `Propagator` 保持库调用兼容），`role=Producer` 时写前强制校验 `ContentPropagator == ContentProducer`、`PropagateID == ProduceID` 并按同一角色写后复查；CLI `label` 新增 `--role producer|propagator` 与 `CliLabel.role` 字段。未显式给 `--role` 但显式提供 `--propagator` 或 `--propagate-id` 时默认按 `propagator` 角色处理，否则默认 `producer`；写前角色冲突直接返回退出码 1 且不写出目标文件。Web Demo 的 `write_hex` 适配层同步按首写/转发场景区分角色校验并返回对应角色的 `compliance` 结论。
+- **显式 dedupe 合并审计日志**：新增 `DedupeMergeSummary`、`DedupeMergeEntry` 与纯函数 `summarize_dedupe_merge`、`dedupe_merge_summary_to_json`、`render_dedupe_merge_log`；CLI `label --dedupe` 在原汇总之外逐条输出合并前各标识的载体、位置、原 `Label`/`ProduceID` 及与目标值的差异标记。
+
+### 修复与加固
+
+- `is_scan_image_file` 要求扩展名前存在非空文件名主体（单独的 `.png` 点文件不再仅凭后缀匹配通过扫描筛选）。
+- 修复 `.github/workflows/ci.yml` Release 资产打包遗漏 `web/app.js` 动态导入的 `batch_utils.mjs` 的问题，改用 `python3 -m zipfile` 打包并列出内容校验；`ci.yml` 与 `stable_check.yml` 明确覆盖 `main` push、PR 及 `v*` tag 触发，Web 构建步骤增加预生成 bundle 可复现 diff 检查与 `test_batch_utils.mjs`。
+
+### 代码质量与测试
+
+- 清零编译器告警（基线 `moon check --target js` 有 45 条可见 deprecation / unused / reserved-keyword / syntax 告警，实际更多被告警数量上限隐藏）：全部替换 `substring` 与 `unsafe_char_at` 为安全的切片与 `get_char`（JSON 字符串解析在异常代理项处返回 `Err` 而非 panic）、清理未用 `strconv` 依赖并复用 TIFF 常量、`method`/`member` 保留字改名。
+- MoonBit 测试由 **435** 条增至 **548** 条（新增 **113** 条，含黑盒公共 API 测试 `_test.mbt` 与白盒测试 `_wbtest.mbt`），`js` 与 `wasm-gc` 及 `--release` 模式全部 548/548 通过；Web bundle 测试由 82 增至 **90** 条断言，`test_batch_utils.mjs` 46 条断言通过。
+- 合规与文档：LICENSE 顶部补充 `Copyright (c) 2026 tian-tian-git`，新增 `THIRD_PARTY_NOTICES.md`，版本同步到 0.1.7，`README.md` 增补完整英文文档与生态引用说明，`README.mbt.md` 同步更新。
+
 ## [0.1.6] - 2026-12-25
 
 ### 新增

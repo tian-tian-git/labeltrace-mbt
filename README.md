@@ -1,18 +1,136 @@
 # LabelTrace MBT
 
-> 纯 MoonBit 的 AIGC 文件元数据隐式标识解析、校验、写入/规范更新与批量体检工具箱。
+> **100% native MoonBit** implicit AIGC metadata label inspection, validation, minimal XMP labeling, and batch auditing toolkit for **GB 45438—2025** and **TC260-PG-20259A** (`图片文件元数据隐式标识`).
 
-LabelTrace MBT 面向 GB 45438—2025 与 TC260-PG-20259A《图片文件》实践指南，提供纯函数库、命令行工具和本地离线浏览器 Demo。文件在本地处理，不需要上传；核心代码不依赖第三方 MoonBit 包。
+**Version / 当前版本：0.1.7** · **License / 许可证：Apache-2.0** · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [中文详细文档（见下方）](#中文详细文档)
 
-当前版本：**0.1.6** · 许可证：**Apache-2.0**
+- [English documentation](#english)
+- [中文详细文档](#中文详细文档)
 
-## English summary
+## English
 
-LabelTrace MBT is a dependency-free MoonBit toolkit for inspecting, validating, adding, and minimally updating AIGC implicit metadata labels associated with GB 45438—2025 and the TC260 picture-file practice guide. It reads PNG, JPEG, WebP, GIF, classic TIFF/DNG XMP, and selected UTF-8 text carriers; writes one TC260 XMP label to PNG, JPEG, WebP, and image-bearing GIF; and emits human-readable, JSON, HTML, and SARIF 2.1.0 reports. EXIF `UserComment` and TIFF/DNG are read-only, while HEIF is unsupported.
+LabelTrace MBT implements its entire core engine — the seven-field model, a recursive-descent JSON parser/serializer, an XMP minimal-range updater, PNG/JPEG/WebP/GIF/TIFF container readers and writers, CRC-32, Adler-32, a pure MoonBit zlib/DEFLATE inflator, FIPS 180-4 SHA-256, compliance validators, and SARIF 2.1.0 / JSON / HTML report generators — in **native MoonBit with zero third-party MoonBit module dependencies** (only `moonbitlang/core`).
 
-Run `moon test --target js` and `moon test --target wasm-gc` for the portable test suites. Build the local browser demo with `node tools/build_web.mjs`, then serve it using `python -m http.server -d web`. The CLI supports `inspect`, `verify`, `label`, `scan`, `report`, `demo`, and `bench`; `scan` recursively inspects image-extension files into a JSON array and optional escaped CSV, and `report` exports a self-contained Chinese compliance HTML report with SHA-256, Label values, compliance issues, and UTC generation time. See the detailed Chinese sections below for examples and exit codes.
+- **Compilation targets**: the core library and all portable tests build and run on both **`js`** and **`wasm-gc`** (`moon test --target js` and `moon test --target wasm-gc`). The CLI file I/O layer supports **Node.js (`js`)** and **native**, while the `wasm-gc` CLI stub points users to the library API.
+- **Shared core across interfaces**: the pure MoonBit library package at the repository root is shared by both the **CLI** (`cmd/main`) and the **offline browser Web Demo** (`web/` uses the pre-generated MoonBit JS bundle `web/labeltrace-core.js` built from `web/core`). Files processed in the browser stay local and are never uploaded (`connect-src 'none'` CSP).
+- **Standards fidelity**: handles the GB 45438—2025 Annex E **outer** JSON (`{"AIGC":{...}}`) and the TC260 XMP **inner** seven-field JSON (`{"Label":...}`), supports both element and attribute forms of `TC260:AIGC`, and resolves arbitrary XML prefixes bound to `http://www.tc260.org.cn/ns/AIGC/1.0/` within their namespace scope (including `ns0:AIGC` emitted by generic XML serializers).
+- **Visual overview**: the architecture diagram below shows how the shared MoonBit core serves the pure library API, CLI, and offline Web Demo.
 
-The project intentionally provides **no API for deleting, stripping, erasing, or hiding AIGC labels**. Explicit deduplication only consolidates duplicate AIGC copies. Reports are engineering aids, not legal or regulatory certification.
+![LabelTrace MBT architecture](docs/architecture.svg)
+
+### English quick start (verified locally)
+
+Prerequisites: the MoonBit toolchain (`moon`) and Node.js 20+ (Node 24 tested; Python 3 optional for serving the Web Demo). With a C toolchain, native builds and tests are also supported and run in Ubuntu CI.
+
+```bash
+# Static checks and interface verification
+moon fmt --check
+moon info
+moon check --target js
+moon check --target wasm-gc
+
+# Build and test (both targets; --release also passes 548/548)
+moon build --target js
+moon test --target js
+moon test --target wasm-gc
+
+# Generate deterministic demo fixtures and inspect/verify/label them
+moon run --target js cmd/main -- demo demo_out
+moon run --target js cmd/main -- inspect demo_out/labelled.png
+moon run --target js cmd/main -- inspect demo_out/clean.png demo_out/duplicate.png --json
+moon run --target js cmd/main -- inspect demo_out/duplicate.png --sarif
+moon run --target js cmd/main -- inspect demo_out/other-metadata.jpeg --html demo_out/report.html
+moon run --target js cmd/main -- verify demo_out/labelled.png
+
+# Producer first write (default --role producer enforces first-write equality)
+moon run --target js cmd/main -- label demo_out/clean.png demo_out/first.png \
+  --producer example_producer_001 --produce-id example_produce_101
+moon run --target js cmd/main -- verify demo_out/first.png
+
+# Propagation write (explicit --propagator infers propagator role unless --role overrides)
+moon run --target js cmd/main -- label demo_out/first.png demo_out/forwarded.png \
+  --producer example_producer_001 --produce-id example_produce_101 \
+  --propagator example_propagator_002 --propagate-id example_propagate_202
+moon run --target js cmd/main -- verify demo_out/forwarded.png --role propagator
+
+# Explicit dedupe with per-occurrence merge audit log; recursive scan; HTML report; benchmark
+moon run --target js cmd/main -- label demo_out/duplicate.png demo_out/dedup.png \
+  --producer example_producer_001 --produce-id example_produce_102 --dedupe
+moon run --target js cmd/main -- scan demo_out --csv demo_out/scan.csv
+moon run --target js cmd/main -- report demo_out/first.png --html demo_out/compliance.html
+moon run --target js cmd/main -- bench --iterations 10
+```
+
+Exit codes: `0` for success (for `verify`, no ERROR diagnostics), `1` for `verify` validation ERRORs or `label` write/validation failures (a rejected producer-role conflict never writes the output file), and `2` for CLI usage or I/O errors. `scan` always prints a pure JSON array on stdout (errors go to stderr) and exits `0` even when per-entry ERROR rows are reported. Note: `verify` exits `0` for an unlabelled but parseable image because no-label is an INFO diagnostic (as documented below); `inspect` exits `0` for report generation and should not be used as a pass/fail gate.
+
+### Using LabelTrace MBT as a MoonBit library
+
+Declare the versioned module dependency in the consumer's `moon.mod`:
+
+```toml
+import {
+  "tian-tian-git/labeltrace-mbt@0.1.7",
+}
+```
+
+Import the root package in the consumer package's `moon.pkg` (using alias `@lib`, as demonstrated in `examples/`):
+
+```moonbit
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+}
+```
+
+Then call the pure functions directly — no filesystem needed inside the library:
+
+```moonbit
+let label = @lib.AigcLabel::new(
+  "1", "example_producer_001", "example_produce_001",
+  "example_producer_001", "example_produce_001",
+)
+let written = @lib.write_xmp_label(
+  @lib.minimal_png(), label, false, role=@lib.Role::Producer,
+)
+match written {
+  Ok(bytes) => {
+    let report = @lib.inspect_bytes(bytes, role=@lib.Role::Producer)
+    println("pass = " + report.compliance(role=@lib.Role::Producer).pass().to_string())
+  }
+  Err(error) => println(@lib.write_error_message(error))
+}
+```
+
+Key public entry points: `inspect_bytes`, `inspect_bytes_with_limits`, `write_xmp_label`, `write_png_xmp`, `write_jpeg_xmp`, `write_webp_xmp`, `write_gif_xmp`, `update_xmp_label`, `parse_aigc_json`, `validate_aigc_label`, `validate_label_compliance`, `validate_report_compliance`, `summarize_dedupe_merge`, `dedupe_merge_summary_to_json`, `report_to_json`, `report_to_sarif`, `report_to_compliance_html`, `extract_tiff_xmp`, `parse_exif_user_comments`, `zlib_decompress`, `sha256_hex`, and the explicit-label helpers `check_text_label` / `check_visual_label` / `check_audio_label`. Runnable import examples live in `examples/check_single`, `examples/batch_folder`, and `examples/label_and_verify` (`moon run --target js examples/<name>`).
+
+### Offline Web Demo
+
+```bash
+node tools/build_web.mjs
+python -m http.server -d web
+# Open http://localhost:8000/
+```
+
+The page loads `app.js` which dynamically imports `./batch_utils.mjs` (an ES module), so browsers typically block it over `file://` — serve `web/` over local HTTP as above (or any local static HTTP server). The page supports drag-and-drop multi-file batch inspection, JSON/CSV summary download, role selection, minimal XMP label writing, and local file download without any network requests.
+
+### Safety design boundary (Article 10) and repository layout
+
+- **Intentionally no label-removal functionality**: LabelTrace MBT provides **no command, option, or API for deleting, stripping, erasing, or concealing AIGC labels**, echoing Article 10 of the 《人工智能生成合成内容标识办法》 (第十条). A structural check (`node tools/check_boundaries.mjs`) enforces this boundary in code and README. Explicit `dedupe` only consolidates duplicate AIGC label copies to meet GB 45438—2025 §6.1(c) uniqueness, and logs the merge.
+- **Minimal XMP updates**: updates only `TC260:AIGC` (or a namespace-verified alias) value ranges and required namespace declarations, preserving `dc:title`, `xmp:CreatorTool`, `TC260:Custom`, and other non-AIGC XML. Unsafe or ambiguous structures fail closed with an error instead of overwriting the XMP packet. Writes are verified by re-inspecting that exactly one AIGC label occurrence remains.
+- **Directory layout**: root `*.mbt` files form the library package (`model` / `jsonx` / `xmpx` / container modules / `inflate` / `inspect` / `compliance` / `dedupe` / `explicit` / `report` / `html_report` / `cli` / `bench` / `sha256` / `limits`); `cmd/main/` holds the CLI; `web/core/` is the browser MoonBit adapter package and `web/` holds the static page plus committed `labeltrace-core.js`; `examples/`, `tools/`, and `docs/` contain runnable examples, offline scripts, and the architecture SVG.
+- **Testing and quality**: **548 MoonBit tests** run on both `js` and `wasm-gc` (and in `--release` mode), with **0 compiler warnings** under `moon check` for both targets. The Web bundle test (`node tools/test_web.mjs`) passes **90 assertions** and `node tools/test_batch_utils.mjs` passes **46 assertions**. Ubuntu CI additionally tests the `native` target and CLI smoke flows.
+
+### AI-assisted development disclosure and references
+
+This project was implemented with AI programming assistants under the developer's requirements, architecture, standards verification, and test acceptance, disclosed honestly in accordance with MoonBit open-source contest rules. Authoritative references:
+
+- 《人工智能生成合成内容标识办法》: <https://www.gov.cn/zhengce/zhengceku/202503/content_7014286.htm>
+- GB 45438—2025 (national standard disclosure portal): <https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F32EA2A561F1886CD8D606513512D547>
+- TC260-PG-20259A (official PDF; copyright belongs to TC260, not copied into this repo): <https://www.tc260.org.cn/tc260/sjzn/202508/7227bfecdf344c14abc647fbbcf69edf/files/37774d2b3149456ba7179a81bc07d3d5.pdf>
+- Project repository: <https://github.com/tian-tian-git/labeltrace-mbt> · License: Apache-2.0 (`Copyright (c) 2026 tian-tian-git`), see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## 中文详细文档
 
 ## 为什么做这个项目
 
@@ -32,11 +150,12 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 | --- | --- | --- |
 | 隐式标识解析 | 扫描 PNG、JPEG、WebP、GIF、经典 TIFF/DNG XMP 及选定 UTF-8 文本载体，报告位置、编码形态和七字段 | `inspect_bytes`、CLI `inspect` |
 | 字段与角色校验 | 校验 `Label`、必填标识符、字符风险、producer 首次写入一致性及 propagator 场景 | `validate_aigc_label`、CLI `--role` |
+| XMP 别名前缀解析 | 除 `TC260` 外，按 XML 作用域解析绑定到 TC260 URI 的任意前缀（如 `ns0:AIGC`）的元素与属性；就地更新保留原前缀和属性/元素形式 | `xmp_label_values`、`xmp_label_values_with_limits`、`update_xmp_label` |
 | 结构化 TC260 合规校验 | 对七字段与整份报告输出带稳定 `code`/`severity`/`field`/`message` 的 issue 数组和 `pass` 结论（继承既有解析/载体 Error），并以可选 `compliance` 字段写入 inspect JSON（`include_compliance=false` 可关闭） | `validate_label_compliance`、`validate_report_compliance`、`report_to_json` |
 | 唯一性检查 | 汇总所有已识别载体，多份隐式标识触发 GB 45438—2025 §6.1(c) 错误 | `inspect` / `verify` |
 | TIFF/DNG XMP 读取 | 支持 II/MM 字节序、IFD0/链接 IFD/SubIFD/ExifIFD 有界防环遍历及 tag 700 `BYTE` 提取 | `extract_tiff_xmp`、`inspect_tiff_occurrences` |
 | XMP 写入与规范更新 | 向 PNG、JPEG、WebP 及含图像块的 GIF 添加或最小更新一份 TC260 XMP，并在写后重读检查 | `write_xmp_label`、`write_gif_xmp`、CLI `label` |
-| 显式重复合并 | 只有指定 `--dedupe` 或 `dedupe=true` 才合并重复 AIGC 副本，并报告合并行为 | CLI `label --dedupe` |
+| 显式重复合并 | 只有指定 `--dedupe` 或 `dedupe=true` 才合并重复 AIGC 副本；输出逐条合并审计日志，并提供 JSON 序列化 | CLI `label --dedupe`、`summarize_dedupe_merge`、`dedupe_merge_summary_to_json`、`render_dedupe_merge_log` |
 | PNG 压缩 XMP 读取 | 纯 MoonBit zlib/DEFLATE 解压，支持未压缩和压缩的 XMP iTXt 读取；解压输出默认上限 16 MiB 且可调 | `zlib_decompress`（`max_output~`）、PNG 检查器 |
 | Magic 嗅探与资源上限 | 统一按 magic bytes 识别二进制容器；XMP 输入大小/值数/嵌套深度、解压输出、容器块数与 IFD 深度预算均可配置，超限返回结构化错误 | `sniff_container_format`、`inspect_bytes_with_limits`、`ResourceLimits`、`xmp_label_values_with_limits` |
 | EXIF 辅助解析 | JPEG APP1 中大小端 TIFF、IFD0/ExifIFD、ASCII/UTF-16/原始 UTF-8 `UserComment` | `parse_exif_user_comments` |
@@ -102,12 +221,16 @@ moon build --target native --release cmd/main
 
 ## 测试与静态检查
 
-双目标测试：
+双目标测试（当前 **548** 条 MoonBit 测试，`js` 与 `wasm-gc` 各 548/548 通过；`--release` 模式同样 548/548）：
 
 ```bash
 moon test --target js
 moon test --target wasm-gc
+moon test --target js --release
+moon test --target wasm-gc --release
 ```
+
+当前代码在 `moon check --target js` 与 `moon check --target wasm-gc` 下均为 **0 warnings / 0 errors**，且 `moon fmt --check` 通过。测试包含 `_wbtest.mbt` 白盒测试与 `public_sprint_test.mbt` 黑盒公共 API 测试（使用 `@labeltrace-mbt` 外部包视角调用）。
 
 在具有 C 工具链的 Linux 环境追加：
 
@@ -168,25 +291,43 @@ moon run --target js cmd/main -- verify demo_out/duplicate.png --role propagator
 
 `verify` 对任何 ERROR 诊断返回非零状态，适合脚本门禁；无标识本身只产生 INFO，是否允许无标识应由调用方结合业务场景决定。`inspect` 用于生成报告，其退出状态不等同于合规判定，需要门禁时请使用 `verify`。
 
-### 4. 添加或规范更新标识
+### 4. 添加或规范更新标识（含 `--role` 一致性闭环）
+
+生成者首次写入（默认 `--role producer`）：
 
 ```bash
 moon run --target js cmd/main -- label \
   demo_out/clean.png demo_out/labelled-by-cli.png \
-  --producer DEMO-PRODUCER --produce-id DEMO-CONTENT-2
+  --producer example_producer_001 --produce-id example_produce_001
+moon run --target js cmd/main -- verify demo_out/labelled-by-cli.png
 ```
 
-传播场景与显式重复合并：
+传播场景（显式给出 `--propagator` 或 `--propagate-id` 且未给 `--role` 时默认按 `propagator` 校验；也可显式 `--role propagator`）：
+
+```bash
+moon run --target js cmd/main -- label \
+  demo_out/labelled-by-cli.png demo_out/forwarded.png \
+  --producer example_producer_001 --produce-id example_produce_001 \
+  --propagator example_propagator_002 --propagate-id example_propagate_202
+moon run --target js cmd/main -- verify demo_out/forwarded.png --role propagator
+```
+
+显式重复合并与逐条合并审计日志：
 
 ```bash
 moon run --target js cmd/main -- label \
   demo_out/duplicate.png demo_out/deduped.png \
-  --producer DEMO-PRODUCER --produce-id DEMO-CONTENT-3 \
-  --propagator DEMO-PROPAGATOR --propagate-id DEMO-PROPAGATION-3 \
-  --label 2 --dedupe
+  --producer example_producer_001 --produce-id example_produce_003 \
+  --dedupe
 ```
 
-`--label` 默认为 `1`；未提供 propagator 参数时，传播者与传播 ID 默认沿用 producer 的对应值。普通 `label` 遇到多份或跨载体冲突标识会拒绝写入，只有显式 `--dedupe` 才允许合并。成功后会重新读取输出文件，确认只有一份可识别标识。
+角色与写入安全语义（已实测验证）：
+
+- `--label` 默认为 `1`；未提供 `--propagator` 参数时，传播者与传播 ID 默认沿用 producer 的对应值。
+- `--role` 未指定时：若命令行显式给了 `--propagator` 或 `--propagate-id`，默认角色为 `propagator`，保持传播写入示例可直接运行；否则默认 `producer`，强制 Annex E 注 1 首写一致性（`ContentPropagator == ContentProducer`、`PropagateID == ProduceID`）。
+- 显式 `--role producer` 与冲突的 `--propagator`/`--propagate-id` 同时给出时，`label` 在写盘前失败并返回退出码 `1`（不生成输出文件）。库函数 `write_xmp_label(..., role=...)` 默认 `role=Propagator` 以兼容既有库调用，首写严格场景传 `role=Producer`。
+- 写入后按**同一 `role`** 重新读取落盘文件，确认恰好 1 份可识别标识且无 ERROR 诊断，因此普通 `label` 首写产物可直接通过默认 `verify`。
+- 普通 `label` 遇到多份或跨载体冲突标识会拒绝写入，只有显式 `--dedupe` 才允许合并。`--dedupe` 成功时在 stdout 额外打印 `Dedupe merge log`：逐条列出合并前每份标识的 `profile`、`location`、`previous_Label`、`previous_ProduceID` 以及 `differed_from_target`；纯函数侧可用 `summarize_dedupe_merge`、`dedupe_merge_summary_to_json` 获取同一份审计结构。
 
 ### 5. 批量目录扫描
 
@@ -212,7 +353,16 @@ moon run --target js cmd/main -- bench --iterations 500
 
 `bench` 在程序内合成 4 份样本（无标 PNG、带标 PNG、无标 JPEG、带标 JPEG），对每个样本预热后执行 `inspect_bytes` 共 N 次（默认 200 次，取值范围 `1..1000000`），stdout 只输出一个 JSON 对象：`sample_count`、`iterations_per_sample`、`total_inspections`、`elapsed_ms`、`avg_ms` / `avg_ms_per_inspect`、`throughput_per_second`（次/秒）以及逐样本 `samples` 明细。计时采用毫秒时钟，若某次测量窗口内耗时为 0 ms，吞吐率记为 `0.0` 以避免除零。`bench` 不读写磁盘，退出码 `0` 表示完成，`2` 表示参数错误；耗时与吞吐仅为本机工程参考值。
 
-### 7. 退出码
+### 7. 其它命令示例与退出码
+
+```bash
+moon run --target js cmd/main -- version
+moon run --target js cmd/main -- report demo_out/labelled.png --html demo_out/compliance.html
+```
+
+`labeltrace version` 输出 `LabelTrace MBT 0.1.7`。
+
+### 8. 退出码表
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -264,11 +414,78 @@ node tools/test_batch_utils.mjs
 - **GIF 写入限含图像块的标准容器。** 支持 GIF87a/GIF89a 中 XMP Application Extension 写入和显式 dedupe；为保证输出是实际图片容器，无 `0x2C` 图像描述符的 header-only GIF 返回 `UnsupportedWriteMode`，trailer 后存在尾随字节时返回格式错误。显式 dedupe 合并多份冲突 XMP 时，后续含重复 AIGC 的扩展会剥离 AIGC 值但保留非 AIGC XML（物理 XMP 扩展数可大于 1，而 AIGC 标识恰好 1 份）；单纯重复写入同一已带标 GIF 就地更新，始终只有 1 个 `XMP DataXMP` 扩展。
 - **TIFF/DNG 只读且仅支持经典 TIFF 结构。** 支持 II/MM 与 magic 42 的 tag 700 `BYTE` XMP 提取，不支持 BigTIFF（magic 43）、TIFF XMP 写入或 EXIF `UserComment` 在独立 TIFF 中的语义解释；SubIFD 遍历受最大深度 16、单个指针数组最多 1024 项、全局最多 4096 个 IFD 的安全预算约束。
 - **HEIF/HEIC 不支持。** 不因格式签名或后缀相似而推断检查成功。
+- **跨物理 XMP 块去重对非标准前缀采取保守失败。** 单个 XMP 包内的别名前缀读取、更新与去重完整支持；多物理 XMP 块合并时，若后续块使用未被跨块剥离器识别的非 `TC260` 别名前缀，写入器会明确返回 `Err`（fail-closed），不会留下重复标识或破坏非 AIGC XML。
 - **`scan` 只按扩展名筛选、不跟随符号链接。** `.dng` 等未列入的扩展名不在 `scan` 范围内（可直接用 `inspect`）；目录递归超过 64 层的子树记录为局部 ERROR 行。图片扩展名下若实际是文本，scan 会补 ERROR 判为 `compliant=false`；扩展名与另一受支持图片格式不一致但确为图片容器时按真实 magic 格式检查。CSV 的 `compliant` 只表示“无 ERROR 诊断/解析成功”，不是法律合规认证；无标识的正常图片只含 Info。
 - **XMP 是有边界的最小扫描器，不是通用 XML 编辑器。** 支持已实现的 RDF/Description、属性/元素形式和实体处理；对未知结构、无法安全定位的内容会拒绝修改。读取覆盖范围也不等于任意 XML 语义验证。
 - **压缩及混合内容采取保守失败。** PNG 中含冲突标识的压缩 XMP、JPEG 中混合其他内容的 COM/APPn 等不能安全更新时会报错，不自动降级为破坏式处理。
 - **native 的本机验证边界。** 本次 Windows 开发环境没有 MSVC/gcc，本机不能完成 native 编译验收；Ubuntu CI 负责 native 测试和 CLI 烟测，Windows CI 只声明 JS 与 `wasm-gc` 结果，不把不可控的 Windows native 问题隐藏为成功。
 - **确定性 fixture 不等于真实世界全覆盖。** 测试全绿仅证明当前确定性样例和已编码规则通过，不代表所有真实相机、编辑器、平台导出文件都能正确处理，更不代表执法认证。实际部署应保留失败样本并补充回归测试。
+
+## 作为 MoonBit 库被生态项目引用
+
+`moon.mod` 中的模块名为 `tian-tian-git/labeltrace-mbt`，核心库不依赖任何第三方 MoonBit 模块（仅使用 `moonbitlang/core`），可同时编译到 `js` 与 `wasm-gc`。
+
+在消费方模块的 `moon.mod` 中声明带版本的依赖（当前版本 `0.1.7`）：
+
+```toml
+import {
+  "tian-tian-git/labeltrace-mbt@0.1.7",
+}
+```
+
+在消费方包的 `moon.pkg` 中导入根包（仓库内 `examples/` 即采用此写法并已全部实测可运行）：
+
+```moonbit
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+}
+```
+
+调用示例（MoonBit 源码）：
+
+```moonbit
+fn main {
+  let label = @lib.AigcLabel::new(
+    "1", "example_producer_001", "example_produce_001",
+    "example_producer_001", "example_produce_001",
+  )
+  let base = @lib.minimal_png()
+  match @lib.write_xmp_label(base, label, false, role=@lib.Role::Producer) {
+    Ok(written) => {
+      let report = @lib.inspect_bytes(written, role=@lib.Role::Producer, source="labelled.png")
+      println(@lib.report_to_json(report, role=@lib.Role::Producer))
+      println("compliance pass = " + report.compliance(role=@lib.Role::Producer).pass().to_string())
+    }
+    Err(error) => println(@lib.write_error_message(error))
+  }
+}
+```
+
+包内可运行示例（均已本地执行验证退出码 0）：
+
+```bash
+moon run --target js examples/check_single
+moon run --target js examples/batch_folder
+moon run --target js examples/label_and_verify
+```
+
+说明：当前工具链的 `moon.mod` `import` 仅接受带版本号的 registry 依赖（实测会拒绝裸路径字符串）；在仓库内（如 `examples/*`）引用本模块时可写不带版本的 `"tian-tian-git/labeltrace-mbt"`，由工具链按当前模块解析。
+
+## 目录结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `model.mbt`、`jsonx.mbt`、`compliance.mbt` | 七字段模型、角色校验、零依赖 JSON 解析/序列化、稳定 `code` 合规诊断 |
+| `xmpx.mbt` | XMP 作用域前缀解析、属性/元素双形式最小区间更新、命名空间声明 |
+| `pngx.mbt`、`jpegx.mbt`、`webpx.mbt`、`gifx.mbt`、`tiffx.mbt` | 各图片容器的标识载体读取、CRC32/结构校验与 PNG/JPEG/WebP/GIF 写入 |
+| `inflate.mbt`、`limits.mbt` | 纯 MoonBit zlib/DEFLATE 解压（Adler32 校验）与统一资源预算 |
+| `inspect.mbt`、`dedupe.mbt` | 统一 `inspect_bytes`、格式嗅探、`write_xmp_label` 角色闭环与 dedupe 审计汇总 |
+| `explicit.mbt` | §5.1/§5.2/§5.3 显式标识文字、字高/时长、语速与 Morse 节奏静态规则 |
+| `report.mbt`、`html_report.mbt`、`sha256.mbt` | 文本、JSON、SARIF 2.1.0、HTML、独立合规 HTML 报告与流式 SHA-256 |
+| `cli.mbt`、`bench.mbt` | 无副作用 CLI 参数解析器与解析性能基准逻辑 |
+| `cmd/main/` | CLI 入口及 JS(Node.js)/native/wasm 目标文件 I/O 适配 |
+| `web/`、`web/core/` | 离线浏览器页面、预生成 `labeltrace-core.js` 资产与 MoonBit Web 适配包 |
+| `examples/`、`tools/`、`docs/` | 可运行库示例、构建/测试/边界自检脚本与架构图 `docs/architecture.svg` |
 
 ## 与 exiftool / exiv2 的关系
 
@@ -293,4 +510,4 @@ AI 输出不作为标准原文或测试通过的替代证据；法规适用和�
 
 ## 许可证
 
-本项目使用 [Apache License 2.0](LICENSE)。版权与专利授权等条款以许可证全文为准。
+本项目使用 [Apache License 2.0](LICENSE)，版权行：`Copyright (c) 2026 tian-tian-git`。版权与专利授权等条款以许可证全文为准。所引用的国家标准与 TC260 实践指南（版权归发布方所有）及构建工具链/CI 依赖的许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；本仓库不复制规范 PDF 原文。
