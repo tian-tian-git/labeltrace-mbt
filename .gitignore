@@ -12,6 +12,8 @@ dist/
 labeltrace-*.zip
 
 # Temporary reports, logs, and editor leftovers
+.idea/
+.vscode/
 *.log
 *.tmp
 *.temp
