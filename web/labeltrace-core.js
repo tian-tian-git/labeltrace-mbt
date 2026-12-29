@@ -11583,7 +11583,7 @@ function _M0FP217tian_2dtian_2dgit16labeltrace_2dmbt28check__visual__label_2einn
     _M0MPC15array5Array4pushGlE(issues, _M0MP217tian_2dtian_2dgit16labeltrace_2dmbt5Issue11new_2einner(0, _M0FP217tian_2dtian_2dgit16labeltrace_2dmbt28check__visual__label_2einnerN6clauseS4272, "Shortest side must be a positive number of pixels.", ""));
   } else {
     const minimum_height = shortest_side_px * 0.05;
-    if (glyph_height_px + 1e-009 < minimum_height) {
+    if (glyph_height_px + 0.001 < minimum_height) {
       const _string_builder = _M0MPB13StringBuilder21StringBuilder_2einner(8);
       const _p$2 = "Glyph height must be at least 5.00% of the shortest side; minimum is ";
       _string_builder.val = `${_string_builder.val}${_p$2}`;

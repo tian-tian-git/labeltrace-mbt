@@ -105,7 +105,7 @@ pub fn check_text_label(
 
 ///|
 /// Checks an explicit visual label against GB 45438-2025 section 5.2. The
-/// glyph height must be at least 5% of the shortest side, with a 1e-9 pixel
+/// glyph height must be at least 5% of the shortest side, with a 0.001 pixel
 /// tolerance. Videos additionally require a duration of at least two seconds
 /// and a label on the starting frame (`placement = "start"`).
 pub fn check_visual_label(
@@ -148,7 +148,7 @@ pub fn check_visual_label(
     )
   } else {
     let minimum_height = shortest_side_px * 0.05
-    if glyph_height_px + 1.0e-9 < minimum_height {
+    if glyph_height_px + 0.001 < minimum_height {
       issues.push(
         Issue::new(
           Severity::Error,
