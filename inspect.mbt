@@ -338,7 +338,7 @@ pub fn write_error_message(error : WriteError) -> String {
 }
 
 ///|
-fn inspect_basic_write_error(label : AigcLabel) -> String? {
+fn inspect_basic_write_error(label : AigcLabel, role : Role) -> String? {
   if LabelKind::from_string(label.label) is None {
     return Some("Label must be exactly \"1\", \"2\", or \"3\".")
   }
@@ -351,6 +351,18 @@ fn inspect_basic_write_error(label : AigcLabel) -> String? {
   for field in required {
     if field.1.is_empty() {
       return Some(field.0 + " must not be empty.")
+    }
+  }
+  if role is Producer {
+    if label.content_propagator != label.content_producer {
+      return Some(
+        "On producer first write, ContentPropagator must equal ContentProducer (use role=Propagator or --role propagator for propagation writes).",
+      )
+    }
+    if label.propagate_id != label.produce_id {
+      return Some(
+        "On producer first write, PropagateID must equal ProduceID (use role=Propagator or --role propagator for propagation writes).",
+      )
     }
   }
   None
@@ -418,16 +430,21 @@ fn inspect_new_error(before : FileReport, after : FileReport) -> Issue? {
 ///|
 /// Adds or minimally updates one XMP label in PNG, JPEG, WebP, or image-bearing GIF bytes.
 ///
-/// The seven fields receive basic write-time validation. Duplicate carriers are
-/// never discarded implicitly: conflicting duplicates require `dedupe=true`.
-/// A successful result is re-inspected and must contain exactly one occurrence
-/// and no diagnostic error that was not already present in the input.
+/// The seven fields receive write-time validation under `role` (default
+/// `Propagator` for backward compatibility with existing callers). With
+/// `role=Producer`, Annex E Note 1 first-write equality between propagator and
+/// producer fields is enforced before writing. Duplicate carriers are never
+/// discarded implicitly: conflicting duplicates require `dedupe=true`.
+/// A successful result is re-inspected under the same `role` and must contain
+/// exactly one occurrence and no diagnostic error that was not already present
+/// in the input.
 pub fn write_xmp_label(
   data : Bytes,
   label : AigcLabel,
   dedupe : Bool,
+  role~ : Role = Propagator,
 ) -> Result[Bytes, WriteError] {
-  match inspect_basic_write_error(label) {
+  match inspect_basic_write_error(label, role) {
     Some(message) => return Err(InvalidLabel(message))
     None => ()
   }
@@ -449,7 +466,7 @@ pub fn write_xmp_label(
       ),
     )
   }
-  let before = inspect_bytes(data, role=Propagator)
+  let before = inspect_bytes(data, role~)
   if !dedupe && before.occurrences.length() > 1 {
     return Err(
       DuplicateLabel(
@@ -467,7 +484,7 @@ pub fn write_xmp_label(
   match written {
     Err(message) => Err(inspect_write_error(message))
     Ok(output) => {
-      let after = inspect_bytes(output, role=Propagator)
+      let after = inspect_bytes(output, role~)
       if after.occurrences.length() != 1 {
         return Err(
           InvalidFormat(

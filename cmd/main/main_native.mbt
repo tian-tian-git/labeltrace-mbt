@@ -95,9 +95,14 @@ async fn native_label(command : @lib.CliLabel) -> Int32 {
     }
     Ok(data) => data
   }
-  let input_occurrences = @lib.inspect_bytes(input, role=@lib.Role::Propagator).occurrences.length()
+  let input_report = @lib.inspect_bytes(input, role=command.role)
   let output = match
-    @lib.write_xmp_label(input, command.label, command.dedupe) {
+    @lib.write_xmp_label(
+      input,
+      command.label,
+      command.dedupe,
+      role=command.role,
+    ) {
     Err(error) => {
       println("Label write failed: " + @lib.write_error_message(error))
       return 1
@@ -118,11 +123,7 @@ async fn native_label(command : @lib.CliLabel) -> Int32 {
     }
     Ok(data) => data
   }
-  let report = cli_inspect_file(
-    command.output,
-    persisted,
-    @lib.Role::Propagator,
-  )
+  let report = cli_inspect_file(command.output, persisted, command.role)
   match cli_post_write_error(report) {
     Some(message) => {
       println(message)
@@ -135,7 +136,9 @@ async fn native_label(command : @lib.CliLabel) -> Int32 {
           command.output,
           report,
           command.dedupe,
-          input_occurrences,
+          input_report,
+          command.label,
+          command.role,
         ),
       )
       0

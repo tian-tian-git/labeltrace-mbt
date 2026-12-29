@@ -30,6 +30,8 @@ pub fn crc32(Bytes) -> UInt32
 
 pub fn csv_escape_field(String) -> String
 
+pub fn dedupe_merge_summary_to_json(DedupeMergeSummary) -> String
+
 pub let default_max_container_items : Int32
 
 pub let default_max_inflate_output : Int32
@@ -96,6 +98,8 @@ pub fn parse_png(Bytes, max_chunks? : Int32) -> Result[Array[PngChunk], String]
 
 pub fn png_signature() -> Bytes
 
+pub fn render_dedupe_merge_log(DedupeMergeSummary) -> String
+
 pub fn render_human_report(FileReport) -> String
 
 pub fn report_to_compliance_html(FileReport, file_hash? : String, generated_at? : String, role? : Role) -> String
@@ -122,6 +126,8 @@ pub fn sha256_hex(Bytes) -> String
 
 pub fn sniff_container_format(Bytes) -> String
 
+pub fn summarize_dedupe_merge(FileReport, AigcLabel) -> DedupeMergeSummary
+
 pub let tc260_namespace : String
 
 pub fn tiff_has_magic(Bytes) -> Bool
@@ -146,7 +152,7 @@ pub fn write_png_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
 
 pub fn write_webp_xmp(Bytes, AigcLabel, Bool) -> Result[Bytes, String]
 
-pub fn write_xmp_label(Bytes, AigcLabel, Bool) -> Result[Bytes, WriteError]
+pub fn write_xmp_label(Bytes, AigcLabel, Bool, role? : Role) -> Result[Bytes, WriteError]
 
 pub fn xml_escape(String) -> String
 
@@ -229,6 +235,7 @@ pub(all) struct CliLabel {
   output : String
   label : AigcLabel
   dedupe : Bool
+  role : Role
 }
 
 #derive(Eq)
@@ -276,6 +283,24 @@ pub(all) struct ComplianceResult {
   warning_count : Int32
 }
 pub fn ComplianceResult::pass(Self) -> Bool
+
+#derive(Eq)
+pub(all) struct DedupeMergeEntry {
+  profile : String
+  location : String
+  previous_label : String
+  previous_produce_id : String
+  differed_from_target : Bool
+}
+
+#derive(Eq)
+pub(all) struct DedupeMergeSummary {
+  input_count : Int32
+  extra_copies : Int32
+  differing_count : Int32
+  target : AigcLabel
+  entries : Array[DedupeMergeEntry]
+}
 
 #derive(Eq)
 pub(all) struct FileReport {

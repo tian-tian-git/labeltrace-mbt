@@ -173,20 +173,32 @@ fn cli_label_success_message(
   output : String,
   report : @lib.FileReport,
   dedupe : Bool,
-  input_occurrences : Int32,
+  input_report : @lib.FileReport,
+  label : @lib.AigcLabel,
+  role : @lib.Role,
 ) -> String {
-  let message = StringBuilder(capacity=256)
+  let message = StringBuilder(capacity=512)
   message.write_string("Wrote and re-read: " + output + "\n")
   message.write_string(
     "Post-write verification: exactly 1 AIGC label; ERROR diagnostics: " +
     report.error_count.to_string() +
     ".\n",
   )
+  let role_name = match role {
+    @lib.Role::Producer => "producer"
+    @lib.Role::Propagator => "propagator"
+  }
+  message.write_string("Validation role: " + role_name + ".\n")
   if dedupe {
     message.write_string(
       "Dedupe enabled: explicitly consolidated " +
-      input_occurrences.to_string() +
+      input_report.occurrences.length().to_string() +
       " input AIGC label occurrence(s) into one output label.\n",
+    )
+    message.write_string(
+      @lib.render_dedupe_merge_log(
+        @lib.summarize_dedupe_merge(input_report, label),
+      ),
     )
   }
   message.to_string()

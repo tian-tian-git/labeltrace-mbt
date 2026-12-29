@@ -33,6 +33,8 @@ pub(all) struct CliLabel {
   output : String
   label : AigcLabel
   dedupe : Bool
+  /// Role used for write validation and post-write verification.
+  role : Role
 }
 
 ///|
@@ -84,7 +86,7 @@ pub fn cli_help() -> String {
   "Usage / 用法:\n" +
   "  labeltrace inspect <file...> [--json | --sarif | --html <out.html>] [--role producer|propagator]\n" +
   "  labeltrace verify <file> [--role producer|propagator]\n" +
-  "  labeltrace label <input> <output> --producer <CODE> --produce-id <ID> [--label 1|2|3] [--propagator <CODE>] [--propagate-id <ID>] [--dedupe]\n" +
+  "  labeltrace label <input> <output> --producer <CODE> --produce-id <ID> [--label 1|2|3] [--propagator <CODE>] [--propagate-id <ID>] [--dedupe] [--role producer|propagator]\n" +
   "  labeltrace scan <directory> [--csv <out.csv>] [--role producer|propagator]\n" +
   "  labeltrace report <file...> --html <out.html> [--role producer|propagator]\n" +
   "  labeltrace demo <directory>\n" +
@@ -93,7 +95,9 @@ pub fn cli_help() -> String {
   "inspect: print human-readable, JSON, or SARIF reports; --html writes a file.\n" +
   "verify: exit 0 when compliant, 1 on validation ERROR, 2 on usage or I/O error.\n" +
   "label: write one TC260 XMP label (PNG, JPEG, WebP, or image-bearing GIF) and verify the output.\n" +
-  "       --dedupe explicitly consolidates duplicate AIGC labels and reports that consolidation.\n" +
+  "       --dedupe explicitly consolidates duplicate AIGC labels and prints a per-occurrence merge log.\n" +
+  "       --role defaults to producer (first-write propagator equality enforced) unless --propagator or\n" +
+  "       --propagate-id is explicitly given without --role, in which case it defaults to propagator.\n" +
   "scan: recursively inspect PNG/JPEG/WebP/GIF/TIFF files and print a JSON array;\n" +
   "      --csv writes a summary CSV with relative paths and escaped fields.\n" +
   "      Local subtree/file errors appear as ERROR rows; unreadable root or CSV write failure exits 2.\n" +
@@ -109,7 +113,7 @@ pub fn cli_help() -> String {
 ///|
 /// Returns the CLI version string.
 pub fn cli_version() -> String {
-  "LabelTrace MBT 0.1.6"
+  "LabelTrace MBT 0.1.7"
 }
 
 ///|
@@ -255,6 +259,8 @@ fn parse_label(args : Array[String]) -> Result[CliCommand, String] {
   let mut propagate_id : String? = None
   let mut label_value = "1"
   let mut dedupe = false
+  let mut explicit_role : Role? = None
+  let mut explicit_propagation = false
   let mut index = 0
   while index < args.length() {
     match args[index] {
@@ -270,10 +276,27 @@ fn parse_label(args : Array[String]) -> Result[CliCommand, String] {
         match option {
           "--producer" => producer = Some(value)
           "--produce-id" => produce_id = Some(value)
-          "--propagator" => propagator = Some(value)
-          "--propagate-id" => propagate_id = Some(value)
+          "--propagator" => {
+            propagator = Some(value)
+            explicit_propagation = true
+          }
+          "--propagate-id" => {
+            propagate_id = Some(value)
+            explicit_propagation = true
+          }
           "--label" => label_value = value
           _ => ()
+        }
+        index += 2
+      }
+      "--role" => {
+        let value = match cli_option_value(args, index, "--role") {
+          Err(message) => return Err(message)
+          Ok(value) => value
+        }
+        match cli_parse_role(value) {
+          Err(message) => return Err(message)
+          Ok(parsed) => explicit_role = Some(parsed)
         }
         index += 2
       }
@@ -311,6 +334,10 @@ fn parse_label(args : Array[String]) -> Result[CliCommand, String] {
     Some(value) => value
     None => producer_id
   }
+  let role = match explicit_role {
+    Some(value) => value
+    None => if explicit_propagation { Propagator } else { Producer }
+  }
   Ok(
     Label({
       input: positional[0],
@@ -319,6 +346,7 @@ fn parse_label(args : Array[String]) -> Result[CliCommand, String] {
         label_value, producer_code, producer_id, propagator_code, propagation_id,
       ),
       dedupe,
+      role,
     }),
   )
 }
@@ -386,7 +414,7 @@ fn cli_canonical_path_string(path : String) -> String {
   let mut i = 0
   while i <= text.length() {
     if i == text.length() || text.unsafe_get(i) == '/' {
-      let seg = text.substring(start~, end=i)
+      let seg = text[start:i].to_owned()
       if seg.is_empty() || seg == "." {
         ()
       } else if seg == ".." {

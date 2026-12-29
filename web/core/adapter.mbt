@@ -37,8 +37,8 @@ fn adapter_encode_hex(data : Bytes) -> String {
   let output = StringBuilder(capacity=data.length() * 2)
   for byte in data {
     let value = byte.to_int()
-    output.write_char(digits.unsafe_char_at((value >> 4) & 0xf))
-    output.write_char(digits.unsafe_char_at(value & 0xf))
+    output.write_char(digits.get_char((value >> 4) & 0xf).unwrap())
+    output.write_char(digits.get_char(value & 0xf).unwrap())
   }
   output.to_string()
 }
@@ -127,19 +127,22 @@ fn adapter_write(
   let label = @lib.AigcLabel::new(
     label_name, producer, produce_id, actual_propagator, actual_propagate_id,
   )
-  match @lib.write_xmp_label(data, label, dedupe) {
+  let role = if actual_propagator == producer &&
+    actual_propagate_id == produce_id {
+    @lib.Role::Producer
+  } else {
+    @lib.Role::Propagator
+  }
+  match @lib.write_xmp_label(data, label, dedupe, role~) {
     Err(error) => adapter_error(@lib.write_error_message(error))
     Ok(output) => {
-      let report = @lib.inspect_bytes(output, role=@lib.Role::Propagator)
+      let report = @lib.inspect_bytes(output, role~)
       @lib.json_stringify(
         @lib.JsonValue::Object([
           ("ok", @lib.JsonValue::Bool(true)),
           ("hex", @lib.JsonValue::String(adapter_encode_hex(output))),
           ("error", @lib.JsonValue::String("")),
-          (
-            "report",
-            @lib.report_to_json_value(report, role=@lib.Role::Propagator),
-          ),
+          ("report", @lib.report_to_json_value(report, role~)),
         ]),
       )
     }
