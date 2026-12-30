@@ -5,6 +5,7 @@ target
 .mooncakes/
 .moonagent/
 TASK.md
+00_一句话看懂本目录.md
 
 # Local demo and smoke-test output
 demo_out*/

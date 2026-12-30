@@ -46,6 +46,19 @@ jobs:
       - name: Check JS target
         run: moon check --target js
 
+      - name: Check wasm-gc target
+        run: moon check --target wasm-gc
+
+      - name: Build JS target
+        run: moon build --target js
+
+      - name: Build wasm-gc target
+        run: moon build --target wasm-gc
+
+      - name: Build native release CLI on Ubuntu
+        if: runner.os == 'Linux'
+        run: moon build --target native --release cmd/main
+
       - name: Test JS target
         run: moon test --target js
 

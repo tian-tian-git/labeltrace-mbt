@@ -2,25 +2,114 @@
 
 > **100% native MoonBit** implicit AIGC metadata label inspection, validation, minimal XMP labeling, and batch auditing toolkit for **GB 45438—2025** and **TC260-PG-20259A** (`图片文件元数据隐式标识`).
 
-**Version / 当前版本：0.1.7** · **License / 许可证：Apache-2.0** · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [中文详细文档（见下方）](#中文详细文档)
+**Version / 当前版本：0.1.8** · **License / 许可证：Apache-2.0** · [GitHub Repository / 仓库](https://github.com/tian-tian-git/labeltrace-mbt) · [mooncakes.io Package](https://mooncakes.io/docs/tian-tian-git/labeltrace-mbt)
 
-- [English documentation](#english)
-- [中文详细文档](#中文详细文档)
+- [English documentation](#english) · [中文详细文档（见下方）](#中文详细文档)
+- **Toolchain requirement / 工具链要求**：`moonc >= 1.0.0-rc3`（本项目实测 `moonc v1.0.0-rc3+59b6157b9`）。核心引擎 **100% 由 `.mbt` MoonBit 源码实现**。
 
 ## English
 
-LabelTrace MBT implements its entire core engine — the seven-field model, a recursive-descent JSON parser/serializer, an XMP minimal-range updater, PNG/JPEG/WebP/GIF/TIFF container readers and writers, CRC-32, Adler-32, a pure MoonBit zlib/DEFLATE inflator, FIPS 180-4 SHA-256, compliance validators, and SARIF 2.1.0 / JSON / HTML report generators — in **native MoonBit with zero third-party MoonBit module dependencies** (only `moonbitlang/core`).
+LabelTrace MBT implements its entire core engine — the seven-field model, a recursive-descent JSON parser/serializer, an XMP minimal-range updater, PNG/JPEG/WebP/GIF/TIFF container readers and writers, CRC-32, Adler-32, a pure MoonBit zlib/DEFLATE inflator, FIPS 180-4 SHA-256, compliance validators, and SARIF 2.1.0 / JSON / HTML report generators — in **native MoonBit with zero third-party MoonBit module dependencies** (only `moonbitlang/core`). The core engine is **100% written in `.mbt` MoonBit source files**: JavaScript under `web/` is limited to the demo page glue (`app.js`) and the committed artifact (`labeltrace-core.js`) emitted by the official MoonBit JS compiler from `web/core/*.mbt`.
 
 - **Compilation targets**: the core library and all portable tests build and run on both **`js`** and **`wasm-gc`** (`moon test --target js` and `moon test --target wasm-gc`). The CLI file I/O layer supports **Node.js (`js`)** and **native**, while the `wasm-gc` CLI stub points users to the library API.
 - **Shared core across interfaces**: the pure MoonBit library package at the repository root is shared by both the **CLI** (`cmd/main`) and the **offline browser Web Demo** (`web/` uses the pre-generated MoonBit JS bundle `web/labeltrace-core.js` built from `web/core`). Files processed in the browser stay local and are never uploaded (`connect-src 'none'` CSP).
 - **Standards fidelity**: handles the GB 45438—2025 Annex E **outer** JSON (`{"AIGC":{...}}`) and the TC260 XMP **inner** seven-field JSON (`{"Label":...}`), supports both element and attribute forms of `TC260:AIGC`, and resolves arbitrary XML prefixes bound to `http://www.tc260.org.cn/ns/AIGC/1.0/` within their namespace scope (including `ns0:AIGC` emitted by generic XML serializers).
 - **Visual overview**: the architecture diagram below shows how the shared MoonBit core serves the pure library API, CLI, and offline Web Demo.
 
-![LabelTrace MBT architecture](docs/architecture.svg)
+![LabelTrace MBT architecture](https://raw.githubusercontent.com/tian-tian-git/labeltrace-mbt/main/docs/architecture.svg)
+
+### Installation
+
+Prerequisites: MoonBit toolchain with **`moonc >= 1.0.0-rc3`** (verified locally with `moonc v1.0.0-rc3+59b6157b9`), plus Node.js 20+ for the JS-target CLI and Web tests. A C compiler (`cc`/`gcc`/`clang`) is only required when building or testing `--target native`.
+
+**Option A — Add as a mooncakes.io library dependency** (package name matches `moon.mod` `name = "tian-tian-git/labeltrace-mbt"`):
+
+```bash
+moon add tian-tian-git/labeltrace-mbt
+```
+
+Or manually declare `"tian-tian-git/labeltrace-mbt@0.1.8"` in your consumer `moon.mod` `import` table, then import the root package in your consumer package's `moon.pkg` (alias `@lib` used below):
+
+```text
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+}
+```
+
+**Option B — Build the CLI from source** (`git clone` → `cd` → build):
+
+```bash
+git clone https://github.com/tian-tian-git/labeltrace-mbt.git
+cd labeltrace-mbt
+
+# JS/Node.js CLI build (verified end-to-end locally on Windows with no C compiler):
+moon build --target js --release cmd/main
+node _build/js/release/build/cmd/main/main.js version
+# Expected output: LabelTrace MBT 0.1.8
+
+# Native CLI build (requires an installed C compiler/linker; runs in Ubuntu CI with gcc):
+moon build --target native --release cmd/main
+# Binary path: _build/native/release/build/cmd/main/main (or main.exe on Windows)
+```
+
+> Native build note: `moon build --target native --release cmd/main` requires a system C compiler/linker. On the Windows audit machine no `cc`/`gcc`/`clang` is installed, so native linking reports `no system C compiler found`; therefore the **verified local build command** on a clean machine without C tools is the `moon build --target js --release cmd/main` (or `moon build --target js`) path above. Native tests and native release CLI builds run on GitHub `ubuntu-latest` (which ships gcc).
+
+**Minimal library usage snippet** (the exact same logic is compiled and executed in `readme_quickstart_test.mbt` via `moon test`, and `@lib` examples run in `examples/`):
+
+```moonbit nocheck
+///|
+fn main {
+  let label = @lib.AigcLabel::new(
+    "1", "example_producer_001", "example_produce_001", "example_producer_001", "example_produce_001",
+  )
+  match
+    @lib.write_xmp_label(
+      @lib.minimal_png(),
+      label,
+      false,
+      role=@lib.Role::Producer,
+    ) {
+    Ok(bytes) => {
+      let report = @lib.inspect_bytes(bytes, role=@lib.Role::Producer)
+      println("occurrences = " + report.occurrences.length().to_string())
+      println(
+        "pass = " +
+        report.compliance(role=@lib.Role::Producer).pass().to_string(),
+      )
+    }
+    Err(error) => println(@lib.write_error_message(error))
+  }
+}
+```
+
+Expected output of the snippet:
+
+```text
+occurrences = 1
+pass = true
+```
+
+**Run tests and runnable examples** (all verified locally):
+
+```bash
+moon fmt --check
+moon check --target js
+moon check --target wasm-gc
+moon build --target js
+moon build --target wasm-gc
+moon test --target js
+moon test --target wasm-gc
+
+moon run --target js examples/check_single
+moon run --target js examples/batch_folder
+moon run --target js examples/label_and_verify
+```
+
+See the [examples overview](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/examples/README.md) and [online package docs on mooncakes.io](https://mooncakes.io/docs/tian-tian-git/labeltrace-mbt).
 
 ### English quick start (verified locally)
 
-Prerequisites: the MoonBit toolchain (`moon`) and Node.js 20+ (Node 24 tested; Python 3 optional for serving the Web Demo). With a C toolchain, native builds and tests are also supported and run in Ubuntu CI.
+Prerequisites: the MoonBit toolchain (`moon` with `moonc >= 1.0.0-rc3`) and Node.js 20+ (Node 24 tested; Python 3 optional for serving the Web Demo). With a C toolchain, native builds and tests are also supported and run in Ubuntu CI.
 
 ```bash
 # Static checks and interface verification
@@ -29,7 +118,7 @@ moon info
 moon check --target js
 moon check --target wasm-gc
 
-# Build and test (both targets; --release also passes 548/548)
+# Build and test (both targets; --release also passes 569/569)
 moon build --target js
 moon test --target js
 moon test --target wasm-gc
@@ -69,13 +158,13 @@ Declare the versioned module dependency in the consumer's `moon.mod`:
 
 ```toml
 import {
-  "tian-tian-git/labeltrace-mbt@0.1.7",
+  "tian-tian-git/labeltrace-mbt@0.1.8",
 }
 ```
 
 Import the root package in the consumer package's `moon.pkg` (using alias `@lib`, as demonstrated in `examples/`):
 
-```moonbit
+```text
 import {
   "tian-tian-git/labeltrace-mbt" @lib,
 }
@@ -83,7 +172,7 @@ import {
 
 Then call the pure functions directly — no filesystem needed inside the library:
 
-```moonbit
+```moonbit nocheck
 let label = @lib.AigcLabel::new(
   "1", "example_producer_001", "example_produce_001",
   "example_producer_001", "example_produce_001",
@@ -117,7 +206,7 @@ The page loads `app.js` which dynamically imports `./batch_utils.mjs` (an ES mod
 - **Intentionally no label-removal functionality**: LabelTrace MBT provides **no command, option, or API for deleting, stripping, erasing, or concealing AIGC labels**, echoing Article 10 of the 《人工智能生成合成内容标识办法》 (第十条). A structural check (`node tools/check_boundaries.mjs`) enforces this boundary in code and README. Explicit `dedupe` only consolidates duplicate AIGC label copies to meet GB 45438—2025 §6.1(c) uniqueness, and logs the merge.
 - **Minimal XMP updates**: updates only `TC260:AIGC` (or a namespace-verified alias) value ranges and required namespace declarations, preserving `dc:title`, `xmp:CreatorTool`, `TC260:Custom`, and other non-AIGC XML. Unsafe or ambiguous structures fail closed with an error instead of overwriting the XMP packet. Writes are verified by re-inspecting that exactly one AIGC label occurrence remains.
 - **Directory layout**: root `*.mbt` files form the library package (`model` / `jsonx` / `xmpx` / container modules / `inflate` / `inspect` / `compliance` / `dedupe` / `explicit` / `report` / `html_report` / `cli` / `bench` / `sha256` / `limits`); `cmd/main/` holds the CLI; `web/core/` is the browser MoonBit adapter package and `web/` holds the static page plus committed `labeltrace-core.js`; `examples/`, `tools/`, and `docs/` contain runnable examples, offline scripts, and the architecture SVG.
-- **Testing and quality**: **548 MoonBit tests** run on both `js` and `wasm-gc` (and in `--release` mode), with **0 compiler warnings** under `moon check` for both targets. The Web bundle test (`node tools/test_web.mjs`) passes **90 assertions** and `node tools/test_batch_utils.mjs` passes **46 assertions**. Ubuntu CI additionally tests the `native` target and CLI smoke flows.
+- **Testing and quality**: **569 MoonBit tests** run on both `js` and `wasm-gc` (and in `--release` mode), with **0 compiler warnings** under `moon check` for both targets. The Web bundle test (`node tools/test_web.mjs`) passes **90 assertions** and `node tools/test_batch_utils.mjs` passes **46 assertions**. Ubuntu CI additionally tests the `native` target and CLI smoke flows.
 
 ### AI-assisted development disclosure and references
 
@@ -126,7 +215,7 @@ This project was implemented with AI programming assistants under the developer'
 - 《人工智能生成合成内容标识办法》: <https://www.gov.cn/zhengce/zhengceku/202503/content_7014286.htm>
 - GB 45438—2025 (national standard disclosure portal): <https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F32EA2A561F1886CD8D606513512D547>
 - TC260-PG-20259A (official PDF; copyright belongs to TC260, not copied into this repo): <https://www.tc260.org.cn/tc260/sjzn/202508/7227bfecdf344c14abc647fbbcf69edf/files/37774d2b3149456ba7179a81bc07d3d5.pdf>
-- Project repository: <https://github.com/tian-tian-git/labeltrace-mbt> · License: Apache-2.0 (`Copyright (c) 2026 tian-tian-git`), see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Project repository: <https://github.com/tian-tian-git/labeltrace-mbt> · License: Apache-2.0 (`Copyright (c) 2026 tian-tian-git`), see [LICENSE](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/LICENSE) and [THIRD_PARTY_NOTICES.md](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -186,9 +275,93 @@ LabelTrace MBT 将这些格式、结构和角色校验规则集中到一个可�
 
 核心解析、JSON、CRC32、zlib inflate、XMP 最小区间修改和报告生成均使用 MoonBit 实现。CLI 仅在目标适配层处理 Node.js 或 native 文件 I/O；Web 构建脚本复用同一份核心代码生成浏览器资产。
 
-![LabelTrace MBT 架构图](docs/architecture.svg)
+![LabelTrace MBT 架构图](https://raw.githubusercontent.com/tian-tian-git/labeltrace-mbt/main/docs/architecture.svg)
 
 ## 安装与构建
+
+### 安装
+
+- **工具链版本要求**：`moonc >= 1.0.0-rc3`（本机实测 `moonc v1.0.0-rc3+59b6157b9`）；JS 目标 CLI 与 Web 测试需 Node.js 20+；仅 `--target native` 构建/测试额外需要本机 C 编译器（`cc`/`gcc`/`clang`）与链接器。核心引擎 100% 为 `.mbt` MoonBit 代码（`web/` 下 JS 仅为页面胶水与 MoonBit 编译器预生成产物）。
+
+**方式一：通过 mooncakes 包管理安装为依赖**（包名与 `moon.mod` 的 `name = "tian-tian-git/labeltrace-mbt"` 完全一致）：
+
+```bash
+moon add tian-tian-git/labeltrace-mbt
+```
+
+也可在消费方 `moon.mod` 的 `import` 表中手动声明 `"tian-tian-git/labeltrace-mbt@0.1.8"`。随后在消费方包的 `moon.pkg` 中导入根包（别名 `@lib`）：
+
+```text
+import {
+  "tian-tian-git/labeltrace-mbt" @lib,
+}
+```
+
+**方式二：从源码构建 CLI**（克隆 → 进入目录 → 构建）：
+
+```bash
+git clone https://github.com/tian-tian-git/labeltrace-mbt.git
+cd labeltrace-mbt
+
+# JS/Node.js CLI 构建（本机 Windows 无 C 编译器环境下已实测跑通）：
+moon build --target js --release cmd/main
+node _build/js/release/build/cmd/main/main.js version
+# 预期输出：LabelTrace MBT 0.1.8
+
+# native CLI 构建（需已安装 C 编译器/链接器；在 Ubuntu CI 的 gcc 环境下实测通过）：
+moon build --target native --release cmd/main
+# 二进制路径：_build/native/release/build/cmd/main/main（Windows 下为 main.exe）
+```
+
+> native 实测边界如实说明：`moon build --target native --release cmd/main` 依赖系统 C 编译器。当前 Windows 验收机未安装 `cc`/`gcc`/`clang`，本机执行该命令与 `moon test --target native` 会在链接阶段报 `no system C compiler found`；因此在无 C 工具链机器上**本机已实测跑通**的构建命令是上面的 `moon build --target js --release cmd/main`（或 `moon build --target js`）。native 测试与 release 构建由 GitHub `ubuntu-latest`（自带 gcc）CI 执行。
+
+**最小调用代码片段**（同样逻辑已放入 `readme_quickstart_test.mbt` 通过 `moon test` 实测编译运行；`@lib` 别名导入在 `examples/` 三个包中实测可运行）：
+
+```moonbit nocheck
+///|
+fn main {
+  let label = @lib.AigcLabel::new(
+    "1", "example_producer_001", "example_produce_001", "example_producer_001", "example_produce_001",
+  )
+  match
+    @lib.write_xmp_label(
+      @lib.minimal_png(),
+      label,
+      false,
+      role=@lib.Role::Producer,
+    ) {
+    Ok(bytes) => {
+      let report = @lib.inspect_bytes(bytes, role=@lib.Role::Producer)
+      println("occurrences = " + report.occurrences.length().to_string())
+      println(
+        "pass = " +
+        report.compliance(role=@lib.Role::Producer).pass().to_string(),
+      )
+    }
+    Err(error) => println(@lib.write_error_message(error))
+  }
+}
+```
+
+预期输出：
+
+```text
+occurrences = 1
+pass = true
+```
+
+**运行测试与示例的完整命令**（均已本机实测）：
+
+```bash
+moon test --target js
+moon test --target wasm-gc
+moon run --target js examples/check_single
+moon run --target js examples/batch_folder
+moon run --target js examples/label_and_verify
+```
+
+更多说明见 [examples/README.md](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/examples/README.md) 与 [mooncakes 包页](https://mooncakes.io/docs/tian-tian-git/labeltrace-mbt)。
+
 
 ### 环境
 
@@ -221,7 +394,7 @@ moon build --target native --release cmd/main
 
 ## 测试与静态检查
 
-双目标测试（当前 **548** 条 MoonBit 测试，`js` 与 `wasm-gc` 各 548/548 通过；`--release` 模式同样 548/548）：
+双目标测试（当前 **569** 条 MoonBit 测试，`js` 与 `wasm-gc` 各 569/569 通过；`--release` 模式同样 569/569）：
 
 ```bash
 moon test --target js
@@ -360,7 +533,7 @@ moon run --target js cmd/main -- version
 moon run --target js cmd/main -- report demo_out/labelled.png --html demo_out/compliance.html
 ```
 
-`labeltrace version` 输出 `LabelTrace MBT 0.1.7`。
+`labeltrace version` 输出 `LabelTrace MBT 0.1.8`。
 
 ### 8. 退出码表
 
@@ -374,9 +547,9 @@ moon run --target js cmd/main -- report demo_out/labelled.png --html demo_out/co
 
 以下示例均为合法的 MoonBit 可执行包，输入样本在内存中合成（README 同时说明如何生成磁盘样本），可直接用 `moon run --target js examples/<名称>` 运行：
 
-- [examples/check_single](examples/check_single/README.md)：单文件 PNG 检查，输出人类可读报告与 JSON 报告。
-- [examples/batch_folder](examples/batch_folder/README.md)：批量检查一组图片样本并导出 JSON 数组与转义 CSV。
-- [examples/label_and_verify](examples/label_and_verify/README.md)：写入一份 TC260 XMP 标识，回读校验唯一性并验证重复写入幂等。
+- [examples/check_single](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/examples/check_single/README.md)：单文件 PNG 检查，输出人类可读报告与 JSON 报告。
+- [examples/batch_folder](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/examples/batch_folder/README.md)：批量检查一组图片样本并导出 JSON 数组与转义 CSV。
+- [examples/label_and_verify](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/examples/label_and_verify/README.md)：写入一份 TC260 XMP 标识，回读校验唯一性并验证重复写入幂等。
 
 ## 本地 Web Demo
 
@@ -425,17 +598,17 @@ node tools/test_batch_utils.mjs
 
 `moon.mod` 中的模块名为 `tian-tian-git/labeltrace-mbt`，核心库不依赖任何第三方 MoonBit 模块（仅使用 `moonbitlang/core`），可同时编译到 `js` 与 `wasm-gc`。
 
-在消费方模块的 `moon.mod` 中声明带版本的依赖（当前版本 `0.1.7`）：
+在消费方模块的 `moon.mod` 中声明带版本的依赖（当前版本 `0.1.8`）：
 
 ```toml
 import {
-  "tian-tian-git/labeltrace-mbt@0.1.7",
+  "tian-tian-git/labeltrace-mbt@0.1.8",
 }
 ```
 
 在消费方包的 `moon.pkg` 中导入根包（仓库内 `examples/` 即采用此写法并已全部实测可运行）：
 
-```moonbit
+```text
 import {
   "tian-tian-git/labeltrace-mbt" @lib,
 }
@@ -443,18 +616,25 @@ import {
 
 调用示例（MoonBit 源码）：
 
-```moonbit
+```moonbit nocheck
+///|
 fn main {
   let label = @lib.AigcLabel::new(
-    "1", "example_producer_001", "example_produce_001",
-    "example_producer_001", "example_produce_001",
+    "1", "example_producer_001", "example_produce_001", "example_producer_001", "example_produce_001",
   )
   let base = @lib.minimal_png()
   match @lib.write_xmp_label(base, label, false, role=@lib.Role::Producer) {
     Ok(written) => {
-      let report = @lib.inspect_bytes(written, role=@lib.Role::Producer, source="labelled.png")
+      let report = @lib.inspect_bytes(
+        written,
+        role=@lib.Role::Producer,
+        source="labelled.png",
+      )
       println(@lib.report_to_json(report, role=@lib.Role::Producer))
-      println("compliance pass = " + report.compliance(role=@lib.Role::Producer).pass().to_string())
+      println(
+        "compliance pass = " +
+        report.compliance(role=@lib.Role::Producer).pass().to_string(),
+      )
     }
     Err(error) => println(@lib.write_error_message(error))
   }
@@ -510,4 +690,4 @@ AI 输出不作为标准原文或测试通过的替代证据；法规适用和�
 
 ## 许可证
 
-本项目使用 [Apache License 2.0](LICENSE)，版权行：`Copyright (c) 2026 tian-tian-git`。版权与专利授权等条款以许可证全文为准。所引用的国家标准与 TC260 实践指南（版权归发布方所有）及构建工具链/CI 依赖的许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；本仓库不复制规范 PDF 原文。
+本项目使用 [Apache License 2.0](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/LICENSE)，版权行：`Copyright (c) 2026 tian-tian-git`。版权与专利授权等条款以许可证全文为准。所引用的国家标准与 TC260 实践指南（版权归发布方所有）及构建工具链/CI 依赖的许可说明见 [THIRD_PARTY_NOTICES.md](https://github.com/tian-tian-git/labeltrace-mbt/blob/main/THIRD_PARTY_NOTICES.md)；本仓库不复制规范 PDF 原文。

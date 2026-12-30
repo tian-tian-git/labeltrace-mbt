@@ -22,3 +22,18 @@ moon run --target js examples/check_single
 # 或使用默认目标（moon.mod 中 preferred_target = "js"）：
 moon run examples/check_single
 ```
+
+## 预期输出
+
+退出码为 `0`。人类可读报告部分包含：
+
+```text
+LabelTrace inspection report
+Source: demo/labelled.png
+Format: png
+Size: 689 bytes
+Occurrences: 1; unique: yes
+Errors: 0; warnings: 0
+```
+
+随后打印一行 JSON，其中包含 `"occurrence_count":1`、`"unique":true` 与 `"compliance":{"pass":true,"error_count":0,"warning_count":0,"issues":[]}`。

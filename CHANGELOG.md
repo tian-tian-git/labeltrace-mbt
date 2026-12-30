@@ -2,6 +2,15 @@
 
 本项目的显著变更记录于此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.8] - 2026-12-30
+
+### 发布准备与质量加固
+
+- **版本与上架同步**：`moon.mod`、`VERSION`、CLI `version` 输出统一升至 `0.1.8`；`README.mbt.md`（mooncakes 包详情页读取的文件）与 `README.md` 同步为完整中英文双语文档，相对文件链接改为 GitHub 绝对链接，安装章节明确 `moon add tian-tian-git/labeltrace-mbt`、JS/原生 CLI 构建与库引用最小示例。
+- **CI 显式构建步骤**：`.github/workflows/ci.yml` 增加 `moon check --target wasm-gc`、双平台 `moon build --target js` 与 `moon build --target wasm-gc`，以及仅在 Ubuntu（具备 C 工具链）执行的 `moon build --target native --release cmd/main`。
+- **边界测试扩充**：新增 `audit_edge_wbtest.mbt` 20 条边界测试与 `readme_quickstart_test.mbt` 1 条 README 最小示例黑盒测试（共新增 21 条，总计 **569** 条，`js`、`wasm-gc` 及 `--release` 模式全部 569/569 通过），覆盖 SHA-256 55/56/63/64/65/119/120/128 字节填充边界与百万字节标准向量、空输入与残缺容器 magic 前缀不 panic 且 JSON/SARIF 可序列化、600 层 JSON 嵌套超限优雅报错、zlib 短头拒绝、BigTIFF/越界 IFD 拒绝、命名空间重绑定遮蔽下的 XMP 最小更新保留、10000 字符超长标识字段写入回读往返、producer/propagator 跨角色校验与 `xmp_label_values_with_limits` 精确阈值。
+- **仓库根目录与示例整洁性**：将未跟踪的本地日志、`..mi.*` 编译器临时文件及历史演示输出归档至 `_build/audit_archives/`（`_build/` 已被 `.gitignore` 忽略）；确认 `examples/` 三个示例全部内存合成输入、无需外部私有文件即可一条 `moon run` 命令运行，并补充 `examples/README.md` 汇总说明。核心公开 API 无破坏性变更，`pkg.generated.mbti` 保持不变。
+
 ## [0.1.7] - 2026-12-29
 
 ### 新增

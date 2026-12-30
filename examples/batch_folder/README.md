@@ -18,3 +18,17 @@
 ```bash
 moon run --target js examples/batch_folder
 ```
+
+## 预期输出
+
+退出码为 `0`。第一行输出包含 4 个元素的 JSON 数组，随后输出 CSV 表头与 4 行记录：
+
+```text
+relative_path,format,occurrences,label,compliant,error
+virtual-folder/clean.png,png,0,,true,
+virtual-folder/labelled.png,png,1,1,true,
+virtual-folder/duplicate.png,png,2,1;1,false,The file contains 2 implicit AIGC labels; exactly one is required. ...
+virtual-folder/other-metadata.jpeg,jpeg,1,1,true,
+```
+
+注意两种口径差异：`clean.png` 无隐式标识，在报告诊断中属于 INFO（无 ERROR），因此 CSV 的 `compliant` 列为 `true`；而 JSON 中结构化合规字段 `compliance.pass` 按“必须有恰好 1 份标识”判定为 `false`（`TC260_E_NO_LABEL`）。

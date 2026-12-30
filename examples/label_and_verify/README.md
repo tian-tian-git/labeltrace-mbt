@@ -16,4 +16,14 @@
 moon run --target js examples/label_and_verify
 ```
 
-预期首行输出 `verified=true idempotent=true`。如需改用磁盘文件走完整 CLI 流程，可先用 `moon run --target js cmd/main -- demo _build/example_demo` 生成样本，再执行 `label` 和 `verify` 子命令。
+## 预期输出
+
+退出码为 `0`。首行输出：
+
+```text
+verified=true idempotent=true
+```
+
+随后人类可读报告显示 `Source: labelled.png`、`Size: 705 bytes`、`Occurrences: 1; unique: yes`、`Errors: 0; warnings: 0`，字段 `ContentProducer` 与 `PropagateID` 分别为 `EXAMPLE-PRODUCER` 与 `EXAMPLE-CONTENT-001`。
+
+如需改用磁盘文件走完整 CLI 流程，可先用 `moon run --target js cmd/main -- demo _build/example_demo` 生成样本，再执行 `label` 和 `verify` 子命令。
